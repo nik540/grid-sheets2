@@ -38,6 +38,8 @@ window.SheetModules.collapse = (() => {
     let startX = 0;
     let startY = 0;
     let triggered = false;
+    let wasMoved = false;
+    let suppressedEdit = false;
 
     const clear = () => {
       clearTimeout(timer);
@@ -49,18 +51,27 @@ window.SheetModules.collapse = (() => {
       if (mode !== 'read' && mode !== 'edit') return;
 
       triggered = false;
+      wasMoved = false;
+      suppressedEdit = false;
       startX = e.clientX;
       startY = e.clientY;
 
-      // Временно отключаем выделение текста на время удержания, чтобы Android не слал pointercancel
       const cell = headerEl.querySelector('.col-full');
-      if (cell) cell.style.userSelect = 'none';
+      if (cell) {
+        cell.style.userSelect = 'none';
+        // Если в режиме редактирования ячейка ещё не в фокусе — откладываем фокус до отпускания пальца
+        if (mode === 'edit' && document.activeElement !== cell && cell.isContentEditable) {
+          e.preventDefault();
+          cell.contentEditable = 'false';
+          suppressedEdit = true;
+        }
+      }
 
       timer = setTimeout(() => {
         triggered = true;
         if (navigator.vibrate) navigator.vibrate(35);
         window.getSelection()?.removeAllRanges();
-        if (document.activeElement === cell) cell.blur();
+        if (cell && document.activeElement === cell) cell.blur();
         toggleSection(headerEl.dataset.collapseRowId);
       }, HOLD_MS);
     });
@@ -68,20 +79,31 @@ window.SheetModules.collapse = (() => {
     headerEl.addEventListener('pointermove', e => {
       if (!timer) return;
       if (Math.hypot(e.clientX - startX, e.clientY - startY) > MOVE_LIMIT) {
+        wasMoved = true;
         clear();
       }
     });
 
-    const restoreSelect = () => {
+    const handleRelease = isCancel => {
       clear();
       const cell = headerEl.querySelector('.col-full');
-      if (cell) cell.style.userSelect = '';
+      if (!cell) return;
+
+      cell.style.userSelect = '';
+
+      if (suppressedEdit) {
+        cell.contentEditable = 'true';
+        // Если это был короткий тап без удержания и прокрутки — открываем клавиатуру как обычно
+        if (!triggered && !wasMoved && !isCancel) {
+          cell.focus();
+        }
+        suppressedEdit = false;
+      }
     };
 
-    headerEl.addEventListener('pointerup', restoreSelect);
-    headerEl.addEventListener('pointercancel', restoreSelect);
+    headerEl.addEventListener('pointerup', () => handleRelease(false));
+    headerEl.addEventListener('pointercancel', () => handleRelease(true));
 
-    // Если сработало сворачивание — блокируем последующий клик (чтобы не открывалась клавиатура)
     headerEl.addEventListener('click', e => {
       if (triggered) {
         e.preventDefault();
