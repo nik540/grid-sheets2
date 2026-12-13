@@ -46,27 +46,27 @@ window.SheetModules.collapse = (() => {
       timer = null;
     };
 
-    headerEl.addEventListener('pointerdown', e => {
+    const onStart = (x, y, e) => {
       const mode = window.SheetModules.modes?.getMode?.() || 'read';
       if (mode !== 'read' && mode !== 'edit') return;
 
       triggered = false;
       wasMoved = false;
       suppressedEdit = false;
-      startX = e.clientX;
-      startY = e.clientY;
+      startX = x;
+      startY = y;
 
       const cell = headerEl.querySelector('.col-full');
       if (cell) {
         cell.style.userSelect = 'none';
-        // Если в режиме редактирования ячейка ещё не в фокусе — откладываем фокус до отпускания пальца
         if (mode === 'edit' && document.activeElement !== cell && cell.isContentEditable) {
-          e.preventDefault();
+          if (e.cancelable) e.preventDefault();
           cell.contentEditable = 'false';
           suppressedEdit = true;
         }
       }
 
+      clear();
       timer = setTimeout(() => {
         triggered = true;
         if (navigator.vibrate) navigator.vibrate(35);
@@ -74,17 +74,17 @@ window.SheetModules.collapse = (() => {
         if (cell && document.activeElement === cell) cell.blur();
         toggleSection(headerEl.dataset.collapseRowId);
       }, HOLD_MS);
-    });
+    };
 
-    headerEl.addEventListener('pointermove', e => {
+    const onMove = (x, y) => {
       if (!timer) return;
-      if (Math.hypot(e.clientX - startX, e.clientY - startY) > MOVE_LIMIT) {
+      if (Math.hypot(x - startX, y - startY) > MOVE_LIMIT) {
         wasMoved = true;
         clear();
       }
-    });
+    };
 
-    const handleRelease = isCancel => {
+    const onEnd = isCancel => {
       clear();
       const cell = headerEl.querySelector('.col-full');
       if (!cell) return;
@@ -93,7 +93,6 @@ window.SheetModules.collapse = (() => {
 
       if (suppressedEdit) {
         cell.contentEditable = 'true';
-        // Если это был короткий тап без удержания и прокрутки — открываем клавиатуру как обычно
         if (!triggered && !wasMoved && !isCancel) {
           cell.focus();
         }
@@ -101,8 +100,34 @@ window.SheetModules.collapse = (() => {
       }
     };
 
-    headerEl.addEventListener('pointerup', () => handleRelease(false));
-    headerEl.addEventListener('pointercancel', () => handleRelease(true));
+    // Сенсорные события Android Chrome (срабатывают раньше фокуса)
+    headerEl.addEventListener('touchstart', e => {
+      if (e.touches.length === 1) {
+        onStart(e.touches[0].clientX, e.touches[0].clientY, e);
+      }
+    }, { passive: false, capture: true });
+
+    headerEl.addEventListener('touchmove', e => {
+      if (e.touches.length === 1) {
+        onMove(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    }, { passive: true, capture: true });
+
+    headerEl.addEventListener('touchend', () => onEnd(false), true);
+    headerEl.addEventListener('touchcancel', () => onEnd(true), true);
+
+    // Поддержка мыши / стилуса
+    headerEl.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'touch') return;
+      onStart(e.clientX, e.clientY, e);
+    }, true);
+    headerEl.addEventListener('pointermove', e => {
+      if (e.pointerType === 'touch') return;
+      onMove(e.clientX, e.clientY);
+    }, true);
+    headerEl.addEventListener('pointerup', e => {
+      if (e.pointerType !== 'touch') onEnd(false);
+    }, true);
 
     headerEl.addEventListener('click', e => {
       if (triggered) {
