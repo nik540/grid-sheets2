@@ -1,348 +1,250 @@
 window.SheetModules = window.SheetModules || {};
 
 window.SheetModules.multiView = (() => {
-  const panes = new Map();
-  let activePaneId = null;
+  const columns = new Map(); // docId -> { id, title, el, scrollPos }
+  let activeId = null;
 
   function injectStyles() {
-    if (document.getElementById('multi-view-styles')) return;
+    if (document.getElementById('mv-grid-styles')) return;
     const style = document.createElement('style');
-    style.id = 'multi-view-styles';
+    style.id = 'mv-grid-styles';
     style.textContent = `
       body {
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        min-height: 92vh;
         overflow: hidden;
       }
       .main {
-        display: flex;
-        flex-direction: row;
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(100vmin, 100vh);
         overflow-x: auto;
         overflow-y: hidden;
         scroll-snap-type: x mandatory;
         scroll-behavior: smooth;
-        width: 100%;
-        height: calc(100vh - 96px);
-        -webkit-overflow-scrolling: touch;
       }
-      .main::-webkit-scrollbar { height: 4px; }
-      .main::-webkit-scrollbar-thumb { background: rgba(150, 150, 150, 0.4); border-radius: 2px; }
-
-      .sheet-pane {
-        flex: 0 0 100%;
-        width: 100%;
-        max-width: 100%;
-        height: 100%;
-        overflow-y: auto;
-        overflow-x: hidden;
-        overscroll-behavior-y: contain;
-        -webkit-overflow-scrolling: touch;
-        scroll-snap-align: start;
+      .container {
+        scroll-snap-align: center;
         scroll-snap-stop: always;
+        overflow-y: auto;
+        height: 92vh;
+        border: 1px dashed #ece89d;
         box-sizing: border-box;
-        border-right: 1px solid rgba(255, 255, 255, 0.12);
-        padding-bottom: 32px;
+        padding-bottom: 48px;
       }
-      @media (min-width: 768px) {
-        .sheet-pane { flex: 0 0 420px; width: 420px; }
-      }
-      .sheet-pane.is-focused {
-        box-shadow: inset 0 2px 0 #4AF6BB;
-      }
-      .pane-header {
+      .container-bar {
         position: sticky;
         top: 0;
-        z-index: 15;
+        z-index: 10;
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding: 6px 10px;
-        background: #2b2635;
-        font-size: 13px;
-        font-weight: 600;
-        border-bottom: 1px dashed rgba(236, 232, 157, 0.4);
+        padding: 4px 8px;
+        background: rgba(94, 83, 115, 0.95);
+        color: #fff;
+        font-size: 12px;
+        border-bottom: 1px dashed #ece89d;
       }
-      .pane-close {
-        background: transparent;
+      .container-close {
+        background: none;
         border: none;
-        color: inherit;
+        color: #ece89d;
         font-size: 15px;
         cursor: pointer;
-        padding: 2px 6px;
-        opacity: 0.8;
+        padding: 0 6px;
       }
     `;
     document.head.appendChild(style);
   }
 
-  function activatePane(docId) {
-    if (!panes.has(docId) || activePaneId === docId) return;
+  // Перенос живого #grid в центральную колонку при свайпе
+  async function focusColumn(docId) {
+    if (!columns.has(docId) || activeId === docId) return;
 
-    const prevPane = panes.get(activePaneId);
+    const grid = document.getElementById('grid');
     const titleEl = document.getElementById('doc-title');
+    if (!grid) return;
 
-    if (prevPane && titleEl) {
-      prevPane.title = titleEl.textContent.trim() || prevPane.title;
-      const prevHeaderTitle = prevPane.el.querySelector('.pane-title-text');
-      if (prevHeaderTitle) prevHeaderTitle.textContent = prevPane.title;
+    // 1. Сохраняем слепок и позицию прокрутки покидаемой колонки
+    if (activeId && columns.has(activeId)) {
+      const prev = columns.get(activeId);
+      prev.scrollPos = prev.el.scrollTop;
+      prev.title = titleEl?.textContent.trim() || prev.title;
+      const barTitle = prev.el.querySelector('.c-title');
+      if (barTitle) barTitle.textContent = prev.title;
+
+      // Оставляем визуальный слепок в старой колонке
+      const snapshot = grid.cloneNode(true);
+      snapshot.removeAttribute('id');
+      snapshot.classList.add('grid-snapshot');
+      snapshot.querySelectorAll('[contenteditable]').forEach(el => el.removeAttribute('contenteditable'));
+      prev.el.appendChild(snapshot);
     }
 
-    activePaneId = docId;
-    const nextPane = panes.get(docId);
+    // 2. Переносим живой #grid в новую активную колонку
+    activeId = docId;
+    const next = columns.get(docId);
+    next.el.querySelector('.grid-snapshot')?.remove();
+    next.el.appendChild(grid);
 
-    panes.forEach((p, id) => {
-      p.el.classList.toggle('is-focused', id === docId);
-    });
-
+    // 3. Загружаем данные новой таблицы через штатный SheetStore
     SheetStore.setCurrentDocId(docId);
-    const storeState = SheetStore.getState();
-    storeState.title = nextPane.title;
-    storeState.rows = nextPane.rows;
+    const loaded = await SheetStore.loadFromServer();
+    const state = loaded || SheetStore.load();
 
-    if (titleEl) titleEl.textContent = nextPane.title;
-    renderPaneGrid(nextPane);
-  }
+    if (titleEl) titleEl.textContent = state.title;
+    const barTitle = next.el.querySelector('.c-title');
+    if (barTitle) barTitle.textContent = state.title;
 
-  function renderPaneGrid(pane) {
-    const statusEl = document.getElementById('save-status');
-    const setStatus = msg => { if (statusEl) statusEl.textContent = msg; };
-
-    if (!window.SheetModules.renderer || !pane.gridEl) return;
-
-    pane.gridEl.dataset.docId = pane.id;
-
-    window.SheetModules.renderer.renderGrid(pane.gridEl, pane.rows, pane.activeIndex, {
-      onSelect: (idx, col) => {
-        pane.activeIndex = idx;
-        pane.activeCol = col;
-        if (activePaneId !== pane.id) activatePane(pane.id);
-      },
-      onBeforeChange: () => {
-        if (activePaneId !== pane.id) activatePane(pane.id);
-        SheetStore.pushHistory(pane.title, pane.activeIndex, pane.activeCol);
-      },
-      onChange: () => {
-        const titleEl = document.getElementById('doc-title');
-        if (activePaneId === pane.id && titleEl) {
-          pane.title = titleEl.textContent.trim() || pane.title;
-          const hText = pane.el.querySelector('.pane-title-text');
-          if (hText) hText.textContent = pane.title;
+    if (window.SheetModules.renderer) {
+      window.SheetModules.renderer.renderGrid(grid, state.rows, null, {
+        onSelect: () => {},
+        onBeforeChange: () => SheetStore.pushHistory(state.title, null, null),
+        onChange: () => SheetStore.save(titleEl?.textContent || state.title, msg => {
+          const st = document.getElementById('save-status');
+          if (st) st.textContent = msg;
+        }),
+        onNotify: msg => {
+          const st = document.getElementById('save-status');
+          if (st) st.textContent = msg;
         }
-        SheetStore.save(pane.title, setStatus);
-      },
-      onNotify: setStatus
-    });
+      });
+    }
 
-    // Сообщаем аккордеону, что сетка обновилась
-    window.SheetModules.collapse?.syncAll?.();
+    // Восстанавливаем вертикальный скролл и аккордеон
+    next.el.scrollTop = next.scrollPos || 0;
+    window.SheetModules.collapse?.syncGrid?.();
   }
 
-  function setupMainContainer() {
+  function createContainerEl(docId, title, closable) {
+    const sec = document.createElement('section');
+    sec.className = 'container';
+    sec.dataset.docId = docId;
+    sec.innerHTML = `
+      <div class="container-bar">
+        <span class="c-title">${title}</span>
+        ${closable ? '<button type="button" class="container-close">✕</button>' : ''}
+      </div>
+    `;
+    if (closable) {
+      sec.querySelector('.container-close').onclick = () => closeColumn(docId);
+    }
+    return sec;
+  }
+
+  function initLayout() {
     const grid = document.getElementById('grid');
     if (!grid || grid.closest('.main')) return;
 
     const main = document.createElement('main');
     main.className = 'main';
-    main.id = 'sheets-main';
+    main.id = 'main-scroller';
 
-    const primaryId = SheetStore.getCurrentDocId();
-    const initialState = SheetStore.getState();
-
-    grid.dataset.docId = primaryId;
-
-    const primaryPaneEl = document.createElement('section');
-    primaryPaneEl.className = 'sheet-pane is-focused';
-    primaryPaneEl.dataset.docId = primaryId;
-
-    const header = document.createElement('div');
-    header.className = 'pane-header';
-    header.innerHTML = `<span class="pane-title-text">${initialState.title || primaryId}</span>`;
+    const firstId = SheetStore.getCurrentDocId();
+    const firstTitle = SheetStore.getState().title || firstId;
+    const firstContainer = createContainerEl(firstId, firstTitle, false);
 
     grid.parentNode.insertBefore(main, grid);
-    primaryPaneEl.appendChild(header);
-    primaryPaneEl.appendChild(grid);
-    main.appendChild(primaryPaneEl);
+    firstContainer.appendChild(grid);
+    main.appendChild(firstContainer);
 
-    const primaryPane = {
-      id: primaryId,
-      title: initialState.title,
-      rows: initialState.rows,
-      el: primaryPaneEl,
-      gridEl: grid,
-      activeIndex: null,
-      activeCol: null
-    };
+    columns.set(firstId, { id: firstId, title: firstTitle, el: firstContainer, scrollPos: 0 });
+    activeId = firstId;
 
-    panes.set(primaryId, primaryPane);
-    activePaneId = primaryId;
-
-    primaryPaneEl.addEventListener('pointerdown', () => activatePane(primaryId));
-
-    let scrollTimer = null;
+    // Отслеживаем остановку горизонтального scroll-snap
+    let snapTimer = null;
     main.addEventListener('scroll', () => {
-      clearTimeout(scrollTimer);
-      scrollTimer = setTimeout(() => {
-        const mainRect = main.getBoundingClientRect();
-        let bestId = null;
-        let minDiff = Infinity;
+      clearTimeout(snapTimer);
+      snapTimer = setTimeout(() => {
+        const center = main.scrollLeft + main.clientWidth / 2;
+        let targetId = null;
+        let bestDist = Infinity;
 
-        panes.forEach((p, id) => {
-          const diff = Math.abs(p.el.getBoundingClientRect().left - mainRect.left);
-          if (diff < minDiff) {
-            minDiff = diff;
-            bestId = id;
+        columns.forEach((col, id) => {
+          const colCenter = col.el.offsetLeft + col.el.offsetWidth / 2;
+          const dist = Math.abs(center - colCenter);
+          if (dist < bestDist) {
+            bestDist = dist;
+            targetId = id;
           }
         });
 
-        if (bestId && bestId !== activePaneId) {
-          activatePane(bestId);
+        if (targetId && targetId !== activeId) {
+          focusColumn(targetId);
         }
-      }, 120);
+      }, 150);
     }, { passive: true });
   }
 
-  async function openSideBySide(docId) {
-    if (panes.has(docId)) {
-      const existing = panes.get(docId);
-      activatePane(docId);
-      existing.el.scrollIntoView({ behavior: 'smooth', inline: 'start' });
-      return;
-    }
-
-    const main = document.getElementById('sheets-main');
+  async function openColumn(docId, title = docId) {
+    const main = document.getElementById('main-scroller');
     if (!main) return;
 
-    const paneEl = document.createElement('section');
-    paneEl.className = 'sheet-pane';
-    paneEl.dataset.docId = docId;
-    paneEl.innerHTML = '<div class="pane-header"><span>Загрузка...</span></div>';
-    main.appendChild(paneEl);
+    if (!columns.has(docId)) {
+      const el = createContainerEl(docId, title, true);
+      main.appendChild(el);
+      columns.set(docId, { id: docId, title, el, scrollPos: 0 });
+    }
 
-    try {
-      const res = await fetch(`/api/load?doc=${encodeURIComponent(docId)}`, { cache: 'no-store' });
-      const data = res.ok
-        ? await res.json()
-        : JSON.parse(localStorage.getItem('grid_sheet_cache_' + docId) || 'null');
+    const col = columns.get(docId);
+    col.el.scrollIntoView({ behavior: 'smooth', inline: 'center' });
+    await focusColumn(docId);
+  }
 
-      if (!data || !Array.isArray(data.rows)) {
-        paneEl.innerHTML = '<div class="pane-header"><span>Ошибка загрузки</span></div>';
-        return;
-      }
+  function closeColumn(docId) {
+    const col = columns.get(docId);
+    if (!col || columns.size <= 1) return;
 
-      data.rows.forEach(r => {
-        if (!r.id) r.id = SheetStore.uid();
-        if (!r.lockedCols) r.lockedCols = {};
+    const remainingIds = Array.from(columns.keys()).filter(id => id !== docId);
+    const nextId = remainingIds[0];
+
+    if (activeId === docId && nextId) {
+      focusColumn(nextId);
+    }
+    col.el.remove();
+    columns.delete(docId);
+  }
+
+  // Добавляем кнопку «◫ В колонку» в окно списка таблиц
+  function hookDocsList() {
+    const list = document.getElementById('docs-list');
+    if (!list) return;
+
+    new MutationObserver(() => {
+      list.querySelectorAll('.doc-item').forEach(item => {
+        if (item.dataset.colBtn) return;
+        const m = (item.querySelector('.doc-meta')?.textContent || '').match(/^([^\s]+)\.json/);
+        if (!m || columns.has(m[1])) return;
+
+        item.dataset.colBtn = '1';
+        const docId = m[1];
+        const title = item.querySelector('.doc-name')?.textContent.replace(/^●\s*/, '') || docId;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'doc-restore-btn';
+        btn.style.marginRight = '6px';
+        btn.textContent = '◫ Рядом';
+        btn.onclick = e => {
+          e.stopPropagation();
+          document.getElementById('docs-overlay').style.display = 'none';
+          document.getElementById('docs-modal').style.display = 'none';
+          openColumn(docId, title);
+        };
+
+        const del = item.querySelector('.doc-del-btn');
+        if (del) item.insertBefore(btn, del);
+        else item.appendChild(btn);
       });
-
-      paneEl.innerHTML = `
-        <div class="pane-header">
-          <span class="pane-title-text">${data.title || docId}</span>
-          <button type="button" class="pane-close" title="Закрыть колонку">✕</button>
-        </div>
-        <div class="grid-table side-grid" data-doc-id="${docId}"></div>
-      `;
-
-      const gridEl = paneEl.querySelector('.side-grid');
-      const paneObj = {
-        id: docId,
-        title: data.title || docId,
-        rows: data.rows,
-        el: paneEl,
-        gridEl,
-        activeIndex: null,
-        activeCol: null
-      };
-
-      panes.set(docId, paneObj);
-
-      paneEl.addEventListener('pointerdown', () => activatePane(docId));
-      paneEl.querySelector('.pane-close').onclick = e => {
-        e.stopPropagation();
-        closeSidePane(docId);
-      };
-
-      renderPaneGrid(paneObj);
-      activatePane(docId);
-      paneEl.scrollIntoView({ behavior: 'smooth', inline: 'start' });
-    } catch (e) {
-      paneEl.innerHTML = '<div class="pane-header"><span>Ошибка сети</span></div>';
-    }
+    }).observe(list, { childList: true });
   }
 
-  function closeSidePane(docId) {
-    const pane = panes.get(docId);
-    if (!pane || panes.size <= 1) return;
+  document.addEventListener('DOMContentLoaded', () => {
+    injectStyles();
+    initLayout();
+    hookDocsList();
+  });
 
-    pane.el.remove();
-    panes.delete(docId);
-
-    if (activePaneId === docId) {
-      const fallbackId = Array.from(panes.keys())[0];
-      if (fallbackId) {
-        activatePane(fallbackId);
-        panes.get(fallbackId).el.scrollIntoView({ behavior: 'smooth', inline: 'start' });
-      }
-    }
-  }
-
-  function hookInitialLoad() {
-    const grid = document.getElementById('grid');
-    if (!grid) return;
-
-    const observer = new MutationObserver(() => {
-      const primaryId = SheetStore.getCurrentDocId();
-      const pane = panes.get(primaryId);
-      if (pane && activePaneId === primaryId) {
-        const state = SheetStore.getState();
-        pane.title = state.title;
-        pane.rows = state.rows;
-        grid.dataset.docId = primaryId;
-        const hText = pane.el.querySelector('.pane-title-text');
-        if (hText) hText.textContent = state.title;
-      }
-    });
-    observer.observe(grid, { childList: true });
-  }
-
-  function hookDocsModal() {
-    const docsList = document.getElementById('docs-list');
-    if (!docsList) return;
-
-    const observer = new MutationObserver(() => {
-      docsList.querySelectorAll('.doc-item').forEach(item => {
-        if (item.dataset.sideBtnAdded) return;
-        const meta = item.querySelector('.doc-meta')?.textContent || '';
-        const match = meta.match(/^([^\s]+)\.json/);
-        if (!match) return;
-
-        const docId = match[1];
-        if (panes.has(docId)) return;
-
-        item.dataset.sideBtnAdded = '1';
-        const sideBtn = document.createElement('button');
-        sideBtn.type = 'button';
-        sideBtn.className = 'doc-restore-btn';
-        sideBtn.style.marginRight = '6px';
-sideBtn.textContent = '◫ Рядом';
-sideBtn.onclick = e => {
-e.stopPropagation();
-document.getElementById('docs-overlay').style.display = 'none';
-document.getElementById('docs-modal').style.display = 'none';
-openSideBySide(docId);
-};
-const delBtn = item.querySelector('.doc-del-btn');
-if (delBtn) item.insertBefore(sideBtn, delBtn);
-else item.appendChild(sideBtn);
-});
-});
-observer.observe(docsList, { childList: true });
-}
-function getPaneRows(docId) {
-return panes.get(docId)?.rows || null;
-}
-document.addEventListener('DOMContentLoaded', () => {
-injectStyles();
-setupMainContainer();
-hookInitialLoad();
-hookDocsModal();
-});
-return { openSideBySide, closeSidePane, activatePane, getPaneRows };
+  return { openColumn, closeColumn };
 })();
