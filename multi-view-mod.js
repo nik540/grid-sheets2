@@ -1,7 +1,8 @@
 window.SheetModules = window.SheetModules || {};
 
 window.SheetModules.multiView = (() => {
-  const openIds = []; // Список ID открытых соседних таблиц
+  const panes = new Map(); // docId -> { id, title, rows, el, gridEl, activeIndex, activeCol }
+  let activePaneId = null;
 
   function injectStyles() {
     if (document.getElementById('multi-view-styles')) return;
@@ -30,9 +31,13 @@ window.SheetModules.multiView = (() => {
         box-sizing: border-box;
         border-right: 1px solid rgba(255, 255, 255, 0.12);
         min-height: calc(100vh - 96px);
+        transition: box-shadow 0.2s;
       }
       @media (min-width: 768px) {
         .sheet-pane { flex: 0 0 420px; width: 420px; }
+      }
+      .sheet-pane.is-focused {
+        box-shadow: inset 0 2px 0 #4AF6BB;
       }
       .pane-header {
         display: flex;
@@ -53,12 +58,73 @@ window.SheetModules.multiView = (() => {
         padding: 2px 6px;
         opacity: 0.8;
       }
-      .pane-readonly .cell { opacity: 0.92; }
     `;
     document.head.appendChild(style);
   }
 
-  // Оборачиваем основной #grid в <main class="main">
+  // Переключение активной колонки без перезагрузки страницы
+  function activatePane(docId) {
+    if (!panes.has(docId) || activePaneId === docId) return;
+
+    const prevPane = panes.get(activePaneId);
+    const titleEl = document.getElementById('doc-title');
+
+    // Сохраняем актуальный заголовок предыдущей колонки
+    if (prevPane && titleEl) {
+      prevPane.title = titleEl.textContent.trim() || prevPane.title;
+      const prevHeaderTitle = prevPane.el.querySelector('.pane-title-text');
+      if (prevHeaderTitle) prevHeaderTitle.textContent = prevPane.title;
+    }
+
+    activePaneId = docId;
+    const nextPane = panes.get(docId);
+
+    // Обновляем подсветку активной колонки
+    panes.forEach((p, id) => {
+      p.el.classList.toggle('is-focused', id === docId);
+    });
+
+    // Подменяем контекст в SheetStore и верхней панели
+    SheetStore.setCurrentDocId(docId);
+    const storeState = SheetStore.getState();
+    storeState.title = nextPane.title;
+    storeState.rows = nextPane.rows;
+
+    if (titleEl) titleEl.textContent = nextPane.title;
+
+    // Если это не основная сетка #grid, переносим её содержимое или перерисовываем
+    renderPaneGrid(nextPane);
+  }
+
+  function renderPaneGrid(pane) {
+    const statusEl = document.getElementById('save-status');
+    const setStatus = msg => { if (statusEl) statusEl.textContent = msg; };
+
+    if (!window.SheetModules.renderer || !pane.gridEl) return;
+
+    window.SheetModules.renderer.renderGrid(pane.gridEl, pane.rows, pane.activeIndex, {
+      onSelect: (idx, col) => {
+        pane.activeIndex = idx;
+        pane.activeCol = col;
+        if (activePaneId !== pane.id) activatePane(pane.id);
+      },
+      onBeforeChange: () => {
+        if (activePaneId !== pane.id) activatePane(pane.id);
+        SheetStore.pushHistory(pane.title, pane.activeIndex, pane.activeCol);
+      },
+      onChange: () => {
+        const titleEl = document.getElementById('doc-title');
+        if (activePaneId === pane.id && titleEl) {
+          pane.title = titleEl.textContent.trim() || pane.title;
+          const hText = pane.el.querySelector('.pane-title-text');
+          if (hText) hText.textContent = pane.title;
+        }
+        SheetStore.save(pane.title, setStatus);
+      },
+      onNotify: setStatus
+    });
+  }
+
   function setupMainContainer() {
     const grid = document.getElementById('grid');
     if (!grid || grid.closest('.main')) return;
@@ -67,30 +133,77 @@ window.SheetModules.multiView = (() => {
     main.className = 'main';
     main.id = 'sheets-main';
 
-    const primaryPane = document.createElement('section');
-    primaryPane.className = 'sheet-pane active-pane';
-    primaryPane.id = 'primary-pane';
+    const primaryId = SheetStore.getCurrentDocId();
+    const initialState = SheetStore.getState();
+
+    const primaryPaneEl = document.createElement('section');
+    primaryPaneEl.className = 'sheet-pane is-focused';
+    primaryPaneEl.dataset.docId = primaryId;
+
+    const header = document.createElement('div');
+    header.className = 'pane-header';
+    header.innerHTML = `<span class="pane-title-text">${initialState.title || primaryId}</span>`;
 
     grid.parentNode.insertBefore(main, grid);
-    primaryPane.appendChild(grid);
-    main.appendChild(primaryPane);
+    primaryPaneEl.appendChild(header);
+    primaryPaneEl.appendChild(grid);
+    main.appendChild(primaryPaneEl);
+
+    const primaryPane = {
+      id: primaryId,
+      title: initialState.title,
+      rows: initialState.rows,
+      el: primaryPaneEl,
+      gridEl: grid,
+      activeIndex: null,
+      activeCol: null
+    };
+
+    panes.set(primaryId, primaryPane);
+    activePaneId = primaryId;
+
+    primaryPaneEl.addEventListener('pointerdown', () => activatePane(primaryId));
+
+    // Отслеживаем горизонтальный свайп для авто-активации колонки
+    let scrollTimer = null;
+    main.addEventListener('scroll', () => {
+      clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(() => {
+        const mainRect = main.getBoundingClientRect();
+        let bestId = null;
+        let minDiff = Infinity;
+
+        panes.forEach((p, id) => {
+          const diff = Math.abs(p.el.getBoundingClientRect().left - mainRect.left);
+          if (diff < minDiff) {
+            minDiff = diff;
+            bestId = id;
+          }
+        });
+
+        if (bestId && bestId !== activePaneId) {
+          activatePane(bestId);
+        }
+      }, 120);
+    }, { passive: true });
   }
 
-  // Отрисовка соседней таблицы-колонки (только чтение / быстрый просмотр)
-  async function renderSidePane(docId) {
+  async function openSideBySide(docId) {
+    if (panes.has(docId)) {
+      const existing = panes.get(docId);
+      activatePane(docId);
+      existing.el.scrollIntoView({ behavior: 'smooth', inline: 'start' });
+      return;
+    }
+
     const main = document.getElementById('sheets-main');
     if (!main) return;
 
-    const paneId = `side-pane-${docId}`;
-    let pane = document.getElementById(paneId);
-    if (!pane) {
-      pane = document.createElement('section');
-      pane.className = 'sheet-pane pane-readonly';
-      pane.id = paneId;
-      main.appendChild(pane);
-    }
-
-    pane.innerHTML = '<div class="pane-header"><span>Загрузка...</span></div>';
+    const paneEl = document.createElement('section');
+    paneEl.className = 'sheet-pane';
+    paneEl.dataset.docId = docId;
+    paneEl.innerHTML = '<div class="pane-header"><span>Загрузка...</span></div>';
+    main.appendChild(paneEl);
 
     try {
       const res = await fetch(`/api/load?doc=${encodeURIComponent(docId)}`, { cache: 'no-store' });
@@ -99,110 +212,123 @@ window.SheetModules.multiView = (() => {
         : JSON.parse(localStorage.getItem('grid_sheet_cache_' + docId) || 'null');
 
       if (!data || !Array.isArray(data.rows)) {
-        pane.innerHTML = '<div class="pane-header"><span>Не удалось загрузить</span></div>';
+        paneEl.innerHTML = '<div class="pane-header"><span>Ошибка загрузки</span></div>';
         return;
       }
 
-      pane.innerHTML = `
+      data.rows.forEach(r => {
+        if (!r.id) r.id = SheetStore.uid();
+        if (!r.lockedCols) r.lockedCols = {};
+      });
+
+      paneEl.innerHTML = `
         <div class="pane-header">
-          <span>📄 ${data.title || docId}</span>
-          <div>
-            <button type="button" class="pane-close" data-act="focus" title="Сделать активной">✏</button>
-            <button type="button" class="pane-close" data-act="close" title="Закрыть колонку">✕</button>
-          </div>
+          <span class="pane-title-text">${data.title || docId}</span>
+          <button type="button" class="pane-close" title="Закрыть колонку">✕</button>
         </div>
         <div class="grid-table side-grid"></div>
       `;
 
-      const sideGrid = pane.querySelector('.side-grid');
-      if (window.SheetModules.renderer) {
-        window.SheetModules.renderer.renderGrid(sideGrid, data.rows, null, {
-          onSelect: () => {},
-          onBeforeChange: () => {},
-          onChange: () => {},
-          onNotify: () => {}
-        });
-        // Делаем соседнюю колонку безопасной (без случайного редактирования)
-        sideGrid.querySelectorAll('[contenteditable]').forEach(el => el.removeAttribute('contenteditable'));
-      }
-
-      // Кнопка «Сделать активной для редактирования»
-      pane.querySelector('[data-act="focus"]').onclick = () => {
-        const prevId = SheetStore.getCurrentDocId();
-        closeSidePane(docId, false);
-        SheetStore.setCurrentDocId(docId);
-        // Перезагружаем основную активную таблицу и добавляем прошлую рядом
-        location.reload();
+      const gridEl = paneEl.querySelector('.side-grid');
+      const paneObj = {
+        id: docId,
+        title: data.title || docId,
+        rows: data.rows,
+        el: paneEl,
+        gridEl,
+        activeIndex: null,
+        activeCol: null
       };
 
-      // Кнопка закрытия колонки
-      pane.querySelector('[data-act="close"]').onclick = () => closeSidePane(docId, true);
+      panes.set(docId, paneObj);
 
-      // Плавно прокручиваем .main к открытой таблице
-      pane.scrollIntoView({ behavior: 'smooth', inline: 'start' });
+      paneEl.addEventListener('pointerdown', () => activatePane(docId));
+      paneEl.querySelector('.pane-close').onclick = e => {
+        e.stopPropagation();
+        closeSidePane(docId);
+      };
+
+      renderPaneGrid(paneObj);
+      activatePane(docId);
+      paneEl.scrollIntoView({ behavior: 'smooth', inline: 'start' });
     } catch (e) {
-      pane.innerHTML = '<div class="pane-header"><span>Ошибка загрузки</span></div>';
+      paneEl.innerHTML = '<div class="pane-header"><span>Ошибка сети</span></div>';
     }
   }
 
-  function openSideBySide(docId) {
-    if (docId === SheetStore.getCurrentDocId()) {
-      document.getElementById('primary-pane')?.scrollIntoView({ behavior: 'smooth', inline: 'start' });
-      return;
+  function closeSidePane(docId) {
+    const pane = panes.get(docId);
+    if (!pane || panes.size <= 1) return;
+
+    pane.el.remove();
+    panes.delete(docId);
+
+    if (activePaneId === docId) {
+      const fallbackId = Array.from(panes.keys())[0];
+      if (fallbackId) {
+        activatePane(fallbackId);
+        panes.get(fallbackId).el.scrollIntoView({ behavior: 'smooth', inline: 'start' });
+      }
     }
-    if (!openIds.includes(docId)) openIds.push(docId);
-    renderSidePane(docId);
   }
 
-  function closeSidePane(docId, removeFromList) {
-    document.getElementById(`side-pane-${docId}`)?.remove();
-    if (removeFromList) {
-      const idx = openIds.indexOf(docId);
-      if (idx !== -1) openIds.splice(idx, 1);
-    }
+  // Синхронизируем данные первой панели после первоначальной загрузки с сервера
+  function hookInitialLoad() {
+    const grid = document.getElementById('grid');
+    if (!grid) return;
+
+    const observer = new MutationObserver(() => {
+      const primaryId = SheetStore.getCurrentDocId();
+      const pane = panes.get(primaryId);
+      if (pane && activePaneId === primaryId) {
+        const state = SheetStore.getState();
+        pane.title = state.title;
+        pane.rows = state.rows;
+        const hText = pane.el.querySelector('.pane-title-text');
+        if (hText) hText.textContent = state.title;
+      }
+    });
+    observer.observe(grid, { childList: true });
   }
 
-  // Добавляем кнопку «➕ Рядом» в список таблиц в окне docs-modal
   function hookDocsModal() {
     const docsList = document.getElementById('docs-list');
     if (!docsList) return;
 
     const observer = new MutationObserver(() => {
       docsList.querySelectorAll('.doc-item').forEach(item => {
-        if (item.dataset.sideBtnAdded || item.classList.contains('active-doc')) return;
+        if (item.dataset.sideBtnAdded) return;
         const meta = item.querySelector('.doc-meta')?.textContent || '';
         const match = meta.match(/^([^\s]+)\.json/);
         if (!match) return;
 
-        item.dataset.sideBtnAdded = '1';
         const docId = match[1];
+        if (panes.has(docId)) return;
 
+        item.dataset.sideBtnAdded = '1';
         const sideBtn = document.createElement('button');
         sideBtn.type = 'button';
-        sideBtn.className = 'doc-restore-btn';
-        sideBtn.style.marginRight = '6px';
-        sideBtn.textContent = '◫ Рядом';
-        sideBtn.onclick = e => {
-          e.stopPropagation();
-          document.getElementById('docs-overlay').style.display = 'none';
-          document.getElementById('docs-modal').style.display = 'none';
-          openSideBySide(docId);
-        };
-
-        const delBtn = item.querySelector('.doc-del-btn');
-        if (delBtn) item.insertBefore(sideBtn, delBtn);
-        else item.appendChild(sideBtn);
-      });
-    });
-
-    observer.observe(docsList, { childList: true });
-  }
-
-  document.addEventListener('DOMContentLoaded', () => {
-    injectStyles();
-    setupMainContainer();
-    hookDocsModal();
-  });
-
-  return { openSideBySide, closeSidePane };
+sideBtn.className = 'doc-restore-btn';
+sideBtn.style.marginRight = '6px';
+sideBtn.textContent = '◫ Рядом';
+sideBtn.onclick = e => {
+  e.stopPropagation();
+  document.getElementById('docs-overlay').style.display = 'none';
+  document.getElementById('docs-modal').style.display = 'none';
+  openSideBySide(docId);
+};
+const delBtn = item.querySelector('.doc-del-btn');
+if (delBtn) item.insertBefore(sideBtn, delBtn);
+else item.appendChild(sideBtn);
+});
+});
+observer.observe(docsList, { childList: true });
+}
+document.addEventListener('DOMContentLoaded', () => {
+  injectStyles();
+  setupMainContainer();
+  hookInitialLoad();
+  hookDocsModal();
+});
+return { openSideBySide, closeSidePane, activatePane };
 })();
