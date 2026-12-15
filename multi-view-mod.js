@@ -1,50 +1,65 @@
 window.SheetModules = window.SheetModules || {};
 
 window.SheetModules.multiView = (() => {
-  const columns = new Map(); // docId -> { id, title, el, scrollPos }
+  const columns = new Map();
   let activeId = null;
+  let isProgrammaticScroll = false;
 
   function injectStyles() {
     if (document.getElementById('mv-grid-styles')) return;
+
+    const topH = document.getElementById('top-bar')?.offsetHeight || 44;
+    const botH = document.getElementById('bottom-bar')?.offsetHeight || 52;
+
     const style = document.createElement('style');
     style.id = 'mv-grid-styles';
     style.textContent = `
-      body {
-        display: grid;
-        grid-template-rows: auto 1fr auto;
-        min-height: 92vh;
-        overflow: hidden;
+      html, body {
+        overflow: hidden !important;
+        height: 100%;
       }
       .main {
+        position: fixed;
+        top: ${topH}px;
+        bottom: ${botH}px;
+        left: 0;
+        right: 0;
         display: grid;
         grid-auto-flow: column;
-        grid-auto-columns: minmax(100vmin, 100vh);
+        grid-auto-columns: 100%;
         overflow-x: auto;
         overflow-y: hidden;
         scroll-snap-type: x mandatory;
-        scroll-behavior: smooth;
+        overscroll-behavior-x: contain;
+        -webkit-overflow-scrolling: touch;
+        z-index: 1;
+      }
+      @media (min-width: 768px) {
+        .main { grid-auto-columns: minmax(420px, 50vw); }
       }
       .container {
         scroll-snap-align: center;
         scroll-snap-stop: always;
         overflow-y: auto;
-        height: 92vh;
-        border: 1px dashed #ece89d;
+        overflow-x: hidden;
+        height: 100%;
+        border-right: 1px dashed rgba(236, 232, 157, 0.35);
         box-sizing: border-box;
-        padding-bottom: 48px;
+        padding-bottom: 24px;
+        overscroll-behavior-y: contain;
       }
       .container-bar {
         position: sticky;
         top: 0;
-        z-index: 10;
+        z-index: 5;
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding: 4px 8px;
-        background: rgba(94, 83, 115, 0.95);
+        padding: 4px 10px;
+        background: rgba(94, 83, 115, 0.96);
         color: #fff;
         font-size: 12px;
-        border-bottom: 1px dashed #ece89d;
+        border-bottom: 1px dashed rgba(236, 232, 157, 0.5);
       }
       .container-close {
         background: none;
@@ -54,11 +69,14 @@ window.SheetModules.multiView = (() => {
         cursor: pointer;
         padding: 0 6px;
       }
+      .grid-snapshot {
+        opacity: 0.85;
+        pointer-events: none;
+      }
     `;
     document.head.appendChild(style);
   }
 
-  // Перенос живого #grid в центральную колонку при свайпе
   async function focusColumn(docId) {
     if (!columns.has(docId) || activeId === docId) return;
 
@@ -66,7 +84,7 @@ window.SheetModules.multiView = (() => {
     const titleEl = document.getElementById('doc-title');
     if (!grid) return;
 
-    // 1. Сохраняем слепок и позицию прокрутки покидаемой колонки
+    // 1. Сохраняем слепок и скролл старой колонки
     if (activeId && columns.has(activeId)) {
       const prev = columns.get(activeId);
       prev.scrollPos = prev.el.scrollTop;
@@ -74,7 +92,7 @@ window.SheetModules.multiView = (() => {
       const barTitle = prev.el.querySelector('.c-title');
       if (barTitle) barTitle.textContent = prev.title;
 
-      // Оставляем визуальный слепок в старой колонке
+      prev.el.querySelector('.grid-snapshot')?.remove();
       const snapshot = grid.cloneNode(true);
       snapshot.removeAttribute('id');
       snapshot.classList.add('grid-snapshot');
@@ -82,13 +100,13 @@ window.SheetModules.multiView = (() => {
       prev.el.appendChild(snapshot);
     }
 
-    // 2. Переносим живой #grid в новую активную колонку
+    // 2. Переносим живой #grid в центральную колонку
     activeId = docId;
     const next = columns.get(docId);
     next.el.querySelector('.grid-snapshot')?.remove();
     next.el.appendChild(grid);
 
-    // 3. Загружаем данные новой таблицы через штатный SheetStore
+    // 3. Подгружаем данные таблицы
     SheetStore.setCurrentDocId(docId);
     const loaded = await SheetStore.loadFromServer();
     const state = loaded || SheetStore.load();
@@ -112,7 +130,6 @@ window.SheetModules.multiView = (() => {
       });
     }
 
-    // Восстанавливаем вертикальный скролл и аккордеон
     next.el.scrollTop = next.scrollPos || 0;
     window.SheetModules.collapse?.syncGrid?.();
   }
@@ -131,6 +148,26 @@ window.SheetModules.multiView = (() => {
       sec.querySelector('.container-close').onclick = () => closeColumn(docId);
     }
     return sec;
+  }
+
+  function detectCenteredColumn(main) {
+    if (isProgrammaticScroll) return;
+    const center = main.scrollLeft + main.clientWidth / 2;
+    let targetId = null;
+    let bestDist = Infinity;
+
+    columns.forEach((col, id) => {
+      const colCenter = col.el.offsetLeft + col.el.offsetWidth / 2;
+      const dist = Math.abs(center - colCenter);
+      if (dist < bestDist) {
+        bestDist = dist;
+        targetId = id;
+      }
+    });
+
+    if (targetId && targetId !== activeId) {
+      focusColumn(targetId);
+    }
   }
 
   function initLayout() {
@@ -152,29 +189,19 @@ window.SheetModules.multiView = (() => {
     columns.set(firstId, { id: firstId, title: firstTitle, el: firstContainer, scrollPos: 0 });
     activeId = firstId;
 
-    // Отслеживаем остановку горизонтального scroll-snap
+    // Срабатывает строго ПОСЛЕ полной остановки скролла
     let snapTimer = null;
     main.addEventListener('scroll', () => {
       clearTimeout(snapTimer);
-      snapTimer = setTimeout(() => {
-        const center = main.scrollLeft + main.clientWidth / 2;
-        let targetId = null;
-        let bestDist = Infinity;
-
-        columns.forEach((col, id) => {
-          const colCenter = col.el.offsetLeft + col.el.offsetWidth / 2;
-          const dist = Math.abs(center - colCenter);
-          if (dist < bestDist) {
-            bestDist = dist;
-            targetId = id;
-          }
-        });
-
-        if (targetId && targetId !== activeId) {
-          focusColumn(targetId);
-        }
-      }, 150);
+      snapTimer = setTimeout(() => detectCenteredColumn(main), 280);
     }, { passive: true });
+
+    if ('onscrollend' in window) {
+      main.addEventListener('scrollend', () => {
+        clearTimeout(snapTimer);
+        detectCenteredColumn(main);
+      });
+    }
   }
 
   async function openColumn(docId, title = docId) {
@@ -188,8 +215,10 @@ window.SheetModules.multiView = (() => {
     }
 
     const col = columns.get(docId);
-    col.el.scrollIntoView({ behavior: 'smooth', inline: 'center' });
+    isProgrammaticScroll = true;
     await focusColumn(docId);
+    main.scrollTo({ left: col.el.offsetLeft, behavior: 'smooth' });
+    setTimeout(() => { isProgrammaticScroll = false; }, 400);
   }
 
   function closeColumn(docId) {
@@ -206,7 +235,6 @@ window.SheetModules.multiView = (() => {
     columns.delete(docId);
   }
 
-  // Добавляем кнопку «◫ В колонку» в окно списка таблиц
   function hookDocsList() {
     const list = document.getElementById('docs-list');
     if (!list) return;
