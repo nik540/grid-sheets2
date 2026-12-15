@@ -1,7 +1,7 @@
 window.SheetModules = window.SheetModules || {};
 
 window.SheetModules.multiView = (() => {
-  const columns = new Map();
+  const columns = new Map(); // docId -> { id, title, rows, el, gridEl }
   let activeId = null;
   let isProgrammaticScroll = false;
 
@@ -32,7 +32,7 @@ window.SheetModules.multiView = (() => {
         scroll-snap-type: x mandatory;
         overscroll-behavior-x: contain;
         -webkit-overflow-scrolling: touch;
-        z-index: 1;
+        will-change: scroll-position;
       }
       @media (min-width: 768px) {
         .main { grid-auto-columns: minmax(420px, 50vw); }
@@ -47,6 +47,7 @@ window.SheetModules.multiView = (() => {
         box-sizing: border-box;
         padding-bottom: 24px;
         overscroll-behavior-y: contain;
+        contain: layout style;
       }
       .container-bar {
         position: sticky;
@@ -69,69 +70,63 @@ window.SheetModules.multiView = (() => {
         cursor: pointer;
         padding: 0 6px;
       }
-      .grid-snapshot {
-        opacity: 0.85;
-        pointer-events: none;
-      }
     `;
     document.head.appendChild(style);
   }
 
-  async function focusColumn(docId) {
+  // Мгновенное переключение активной колонки БЕЗ перерисовки DOM и БЕЗ запросов к серверу
+  function switchActiveColumn(docId) {
     if (!columns.has(docId) || activeId === docId) return;
 
-    const grid = document.getElementById('grid');
     const titleEl = document.getElementById('doc-title');
-    if (!grid) return;
 
-    // 1. Сохраняем слепок и скролл старой колонки
+    // Сохраняем актуальный заголовок предыдущей вкладки в кэш
     if (activeId && columns.has(activeId)) {
       const prev = columns.get(activeId);
-      prev.scrollPos = prev.el.scrollTop;
-      prev.title = titleEl?.textContent.trim() || prev.title;
-      const barTitle = prev.el.querySelector('.c-title');
-      if (barTitle) barTitle.textContent = prev.title;
-
-      prev.el.querySelector('.grid-snapshot')?.remove();
-      const snapshot = grid.cloneNode(true);
-      snapshot.removeAttribute('id');
-      snapshot.classList.add('grid-snapshot');
-      snapshot.querySelectorAll('[contenteditable]').forEach(el => el.removeAttribute('contenteditable'));
-      prev.el.appendChild(snapshot);
+      if (titleEl) prev.title = titleEl.textContent.trim() || prev.title;
+      prev.gridEl.removeAttribute('id');
     }
 
-    // 2. Переносим живой #grid в центральную колонку
     activeId = docId;
     const next = columns.get(docId);
-    next.el.querySelector('.grid-snapshot')?.remove();
-    next.el.appendChild(grid);
 
-    // 3. Подгружаем данные таблицы
+    // Просто переносим id="grid" на уже готовую отрисованную сетку — 0 перерисовок!
+    next.gridEl.id = 'grid';
+
+    // Обновляем состояние в SheetStore в памяти
     SheetStore.setCurrentDocId(docId);
-    const loaded = await SheetStore.loadFromServer();
-    const state = loaded || SheetStore.load();
+    const storeState = SheetStore.getState();
+    storeState.title = next.title;
+    storeState.rows = next.rows;
 
-    if (titleEl) titleEl.textContent = state.title;
-    const barTitle = next.el.querySelector('.c-title');
-    if (barTitle) barTitle.textContent = state.title;
+    if (titleEl) titleEl.textContent = next.title;
+  }
 
-    if (window.SheetModules.renderer) {
-      window.SheetModules.renderer.renderGrid(grid, state.rows, null, {
-        onSelect: () => {},
-        onBeforeChange: () => SheetStore.pushHistory(state.title, null, null),
-        onChange: () => SheetStore.save(titleEl?.textContent || state.title, msg => {
-          const st = document.getElementById('save-status');
-          if (st) st.textContent = msg;
-        }),
-        onNotify: msg => {
-          const st = document.getElementById('save-status');
-          if (st) st.textContent = msg;
+  function renderColumnOnce(col) {
+    const statusEl = document.getElementById('save-status');
+    const setStatus = msg => { if (statusEl) statusEl.textContent = msg; };
+
+    if (!window.SheetModules.renderer || !col.gridEl) return;
+
+    window.SheetModules.renderer.renderGrid(col.gridEl, col.rows, null, {
+      onSelect: () => {
+        if (activeId !== col.id) switchActiveColumn(col.id);
+      },
+      onBeforeChange: () => {
+        if (activeId !== col.id) switchActiveColumn(col.id);
+        SheetStore.pushHistory(col.title, null, null);
+      },
+      onChange: () => {
+        const titleEl = document.getElementById('doc-title');
+        if (activeId === col.id && titleEl) {
+          col.title = titleEl.textContent.trim() || col.title;
+          const barTitle = col.el.querySelector('.c-title');
+          if (barTitle) barTitle.textContent = col.title;
         }
-      });
-    }
-
-    next.el.scrollTop = next.scrollPos || 0;
-    window.SheetModules.collapse?.syncGrid?.();
+        SheetStore.save(col.title, setStatus);
+      },
+      onNotify: setStatus
+    });
   }
 
   function createContainerEl(docId, title, closable) {
@@ -143,6 +138,7 @@ window.SheetModules.multiView = (() => {
         <span class="c-title">${title}</span>
         ${closable ? '<button type="button" class="container-close">✕</button>' : ''}
       </div>
+      <div class="grid-table"></div>
     `;
     if (closable) {
       sec.querySelector('.container-close').onclick = () => closeColumn(docId);
@@ -166,7 +162,7 @@ window.SheetModules.multiView = (() => {
     });
 
     if (targetId && targetId !== activeId) {
-      focusColumn(targetId);
+      switchActiveColumn(targetId);
     }
   }
 
@@ -179,29 +175,43 @@ window.SheetModules.multiView = (() => {
     main.id = 'main-scroller';
 
     const firstId = SheetStore.getCurrentDocId();
-    const firstTitle = SheetStore.getState().title || firstId;
-    const firstContainer = createContainerEl(firstId, firstTitle, false);
+    const state = SheetStore.getState();
+
+    const firstContainer = document.createElement('section');
+    firstContainer.className = 'container';
+    firstContainer.dataset.docId = firstId;
+    firstContainer.innerHTML = `<div class="container-bar"><span class="c-title">${state.title || firstId}</span></div>`;
 
     grid.parentNode.insertBefore(main, grid);
     firstContainer.appendChild(grid);
     main.appendChild(firstContainer);
 
-    columns.set(firstId, { id: firstId, title: firstTitle, el: firstContainer, scrollPos: 0 });
+    const firstCol = {
+      id: firstId,
+      title: state.title || firstId,
+      rows: state.rows,
+      el: firstContainer,
+      gridEl: grid
+    };
+    columns.set(firstId, firstCol);
     activeId = firstId;
 
-    // Срабатывает строго ПОСЛЕ полной остановки скролла
+    // Синхронизируем данные первой колонки при стартовой загрузке с сервера
+    new MutationObserver(() => {
+      if (activeId === firstId) {
+        const st = SheetStore.getState();
+        firstCol.title = st.title;
+        firstCol.rows = st.rows;
+        const barTitle = firstContainer.querySelector('.c-title');
+        if (barTitle) barTitle.textContent = st.title;
+      }
+    }).observe(grid, { childList: true });
+
     let snapTimer = null;
     main.addEventListener('scroll', () => {
       clearTimeout(snapTimer);
-      snapTimer = setTimeout(() => detectCenteredColumn(main), 280);
+      snapTimer = setTimeout(() => detectCenteredColumn(main), 150);
     }, { passive: true });
-
-    if ('onscrollend' in window) {
-      main.addEventListener('scrollend', () => {
-        clearTimeout(snapTimer);
-        detectCenteredColumn(main);
-      });
-    }
   }
 
   async function openColumn(docId, title = docId) {
@@ -210,26 +220,44 @@ window.SheetModules.multiView = (() => {
 
     if (!columns.has(docId)) {
       const el = createContainerEl(docId, title, true);
+      const gridEl = el.querySelector('.grid-table');
       main.appendChild(el);
-      columns.set(docId, { id: docId, title, el, scrollPos: 0 });
+
+      const res = await fetch(`/api/load?doc=${encodeURIComponent(docId)}`, { cache: 'no-store' }).catch(() => null);
+      const data = res?.ok
+        ? await res.json()
+        : JSON.parse(localStorage.getItem('grid_sheet_cache_' + docId) || 'null');
+
+      const rows = Array.isArray(data?.rows) ? data.rows : [];
+      rows.forEach(r => {
+        if (!r.id) r.id = SheetStore.uid();
+        if (!r.lockedCols) r.lockedCols = {};
+      });
+
+      const finalTitle = data?.title || title;
+      el.querySelector('.c-title').textContent = finalTitle;
+
+      const colObj = { id: docId, title: finalTitle, rows, el, gridEl };
+      columns.set(docId, colObj);
+
+      // Отрисовываем сетку ОДИН РАЗ при открытии
+      renderColumnOnce(colObj);
     }
 
     const col = columns.get(docId);
     isProgrammaticScroll = true;
-    await focusColumn(docId);
+    switchActiveColumn(docId);
     main.scrollTo({ left: col.el.offsetLeft, behavior: 'smooth' });
-    setTimeout(() => { isProgrammaticScroll = false; }, 400);
+    setTimeout(() => { isProgrammaticScroll = false; }, 350);
   }
 
   function closeColumn(docId) {
     const col = columns.get(docId);
     if (!col || columns.size <= 1) return;
 
-    const remainingIds = Array.from(columns.keys()).filter(id => id !== docId);
-    const nextId = remainingIds[0];
-
+    const nextId = Array.from(columns.keys()).find(id => id !== docId);
     if (activeId === docId && nextId) {
-      focusColumn(nextId);
+      switchActiveColumn(nextId);
     }
     col.el.remove();
     columns.delete(docId);
