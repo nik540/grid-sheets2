@@ -1,7 +1,7 @@
 window.SheetModules = window.SheetModules || {};
 
 window.SheetModules.multiView = (() => {
-  const panes = new Map(); // docId -> { id, title, rows, el, gridEl, activeIndex, activeCol }
+  const panes = new Map();
   let activePaneId = null;
 
   function injectStyles() {
@@ -9,6 +9,9 @@ window.SheetModules.multiView = (() => {
     const style = document.createElement('style');
     style.id = 'multi-view-styles';
     style.textContent = `
+      body {
+        overflow: hidden;
+      }
       .main {
         display: flex;
         flex-direction: row;
@@ -17,6 +20,7 @@ window.SheetModules.multiView = (() => {
         scroll-snap-type: x mandatory;
         scroll-behavior: smooth;
         width: 100%;
+        height: calc(100vh - 96px);
         -webkit-overflow-scrolling: touch;
       }
       .main::-webkit-scrollbar { height: 4px; }
@@ -26,12 +30,16 @@ window.SheetModules.multiView = (() => {
         flex: 0 0 100%;
         width: 100%;
         max-width: 100%;
+        height: 100%;
+        overflow-y: auto;
+        overflow-x: hidden;
+        overscroll-behavior-y: contain;
+        -webkit-overflow-scrolling: touch;
         scroll-snap-align: start;
         scroll-snap-stop: always;
         box-sizing: border-box;
         border-right: 1px solid rgba(255, 255, 255, 0.12);
-        min-height: calc(100vh - 96px);
-        transition: box-shadow 0.2s;
+        padding-bottom: 32px;
       }
       @media (min-width: 768px) {
         .sheet-pane { flex: 0 0 420px; width: 420px; }
@@ -40,11 +48,14 @@ window.SheetModules.multiView = (() => {
         box-shadow: inset 0 2px 0 #4AF6BB;
       }
       .pane-header {
+        position: sticky;
+        top: 0;
+        z-index: 15;
         display: flex;
         justify-content: space-between;
         align-items: center;
         padding: 6px 10px;
-        background: rgba(94, 83, 115, 0.35);
+        background: #2b2635;
         font-size: 13px;
         font-weight: 600;
         border-bottom: 1px dashed rgba(236, 232, 157, 0.4);
@@ -62,14 +73,12 @@ window.SheetModules.multiView = (() => {
     document.head.appendChild(style);
   }
 
-  // Переключение активной колонки без перезагрузки страницы
   function activatePane(docId) {
     if (!panes.has(docId) || activePaneId === docId) return;
 
     const prevPane = panes.get(activePaneId);
     const titleEl = document.getElementById('doc-title');
 
-    // Сохраняем актуальный заголовок предыдущей колонки
     if (prevPane && titleEl) {
       prevPane.title = titleEl.textContent.trim() || prevPane.title;
       const prevHeaderTitle = prevPane.el.querySelector('.pane-title-text');
@@ -79,20 +88,16 @@ window.SheetModules.multiView = (() => {
     activePaneId = docId;
     const nextPane = panes.get(docId);
 
-    // Обновляем подсветку активной колонки
     panes.forEach((p, id) => {
       p.el.classList.toggle('is-focused', id === docId);
     });
 
-    // Подменяем контекст в SheetStore и верхней панели
     SheetStore.setCurrentDocId(docId);
     const storeState = SheetStore.getState();
     storeState.title = nextPane.title;
     storeState.rows = nextPane.rows;
 
     if (titleEl) titleEl.textContent = nextPane.title;
-
-    // Если это не основная сетка #grid, переносим её содержимое или перерисовываем
     renderPaneGrid(nextPane);
   }
 
@@ -101,6 +106,8 @@ window.SheetModules.multiView = (() => {
     const setStatus = msg => { if (statusEl) statusEl.textContent = msg; };
 
     if (!window.SheetModules.renderer || !pane.gridEl) return;
+
+    pane.gridEl.dataset.docId = pane.id;
 
     window.SheetModules.renderer.renderGrid(pane.gridEl, pane.rows, pane.activeIndex, {
       onSelect: (idx, col) => {
@@ -123,6 +130,9 @@ window.SheetModules.multiView = (() => {
       },
       onNotify: setStatus
     });
+
+    // Сообщаем аккордеону, что сетка обновилась
+    window.SheetModules.collapse?.syncAll?.();
   }
 
   function setupMainContainer() {
@@ -135,6 +145,8 @@ window.SheetModules.multiView = (() => {
 
     const primaryId = SheetStore.getCurrentDocId();
     const initialState = SheetStore.getState();
+
+    grid.dataset.docId = primaryId;
 
     const primaryPaneEl = document.createElement('section');
     primaryPaneEl.className = 'sheet-pane is-focused';
@@ -164,7 +176,6 @@ window.SheetModules.multiView = (() => {
 
     primaryPaneEl.addEventListener('pointerdown', () => activatePane(primaryId));
 
-    // Отслеживаем горизонтальный свайп для авто-активации колонки
     let scrollTimer = null;
     main.addEventListener('scroll', () => {
       clearTimeout(scrollTimer);
@@ -226,7 +237,7 @@ window.SheetModules.multiView = (() => {
           <span class="pane-title-text">${data.title || docId}</span>
           <button type="button" class="pane-close" title="Закрыть колонку">✕</button>
         </div>
-        <div class="grid-table side-grid"></div>
+        <div class="grid-table side-grid" data-doc-id="${docId}"></div>
       `;
 
       const gridEl = paneEl.querySelector('.side-grid');
@@ -272,7 +283,6 @@ window.SheetModules.multiView = (() => {
     }
   }
 
-  // Синхронизируем данные первой панели после первоначальной загрузки с сервера
   function hookInitialLoad() {
     const grid = document.getElementById('grid');
     if (!grid) return;
@@ -284,6 +294,7 @@ window.SheetModules.multiView = (() => {
         const state = SheetStore.getState();
         pane.title = state.title;
         pane.rows = state.rows;
+        grid.dataset.docId = primaryId;
         const hText = pane.el.querySelector('.pane-title-text');
         if (hText) hText.textContent = state.title;
       }
@@ -308,14 +319,14 @@ window.SheetModules.multiView = (() => {
         item.dataset.sideBtnAdded = '1';
         const sideBtn = document.createElement('button');
         sideBtn.type = 'button';
-sideBtn.className = 'doc-restore-btn';
-sideBtn.style.marginRight = '6px';
+        sideBtn.className = 'doc-restore-btn';
+        sideBtn.style.marginRight = '6px';
 sideBtn.textContent = '◫ Рядом';
 sideBtn.onclick = e => {
-  e.stopPropagation();
-  document.getElementById('docs-overlay').style.display = 'none';
-  document.getElementById('docs-modal').style.display = 'none';
-  openSideBySide(docId);
+e.stopPropagation();
+document.getElementById('docs-overlay').style.display = 'none';
+document.getElementById('docs-modal').style.display = 'none';
+openSideBySide(docId);
 };
 const delBtn = item.querySelector('.doc-del-btn');
 if (delBtn) item.insertBefore(sideBtn, delBtn);
@@ -324,11 +335,14 @@ else item.appendChild(sideBtn);
 });
 observer.observe(docsList, { childList: true });
 }
+function getPaneRows(docId) {
+return panes.get(docId)?.rows || null;
+}
 document.addEventListener('DOMContentLoaded', () => {
-  injectStyles();
-  setupMainContainer();
-  hookInitialLoad();
-  hookDocsModal();
+injectStyles();
+setupMainContainer();
+hookInitialLoad();
+hookDocsModal();
 });
-return { openSideBySide, closeSidePane, activatePane };
+return { openSideBySide, closeSidePane, activatePane, getPaneRows };
 })();
