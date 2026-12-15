@@ -1,7 +1,7 @@
 window.SheetModules = window.SheetModules || {};
 
 window.SheetModules.multiView = (() => {
-  const columns = new Map(); // docId -> { id, title, rows, el, gridEl }
+  const columns = new Map(); // docId -> { id, title, rows, el, mirrorEl, scrollPos, activeIndex }
   let activeId = null;
   let isProgrammaticScroll = false;
 
@@ -32,7 +32,6 @@ window.SheetModules.multiView = (() => {
         scroll-snap-type: x mandatory;
         overscroll-behavior-x: contain;
         -webkit-overflow-scrolling: touch;
-        will-change: scroll-position;
       }
       @media (min-width: 768px) {
         .main { grid-auto-columns: minmax(420px, 50vw); }
@@ -74,59 +73,77 @@ window.SheetModules.multiView = (() => {
     document.head.appendChild(style);
   }
 
-  // Мгновенное переключение активной колонки БЕЗ перерисовки DOM и БЕЗ запросов к серверу
-  function switchActiveColumn(docId) {
+  // Синхронное переключение живого #grid на активную страницу (без сети и миганий)
+  function switchColumn(docId) {
     if (!columns.has(docId) || activeId === docId) return;
 
+    const grid = document.getElementById('grid');
     const titleEl = document.getElementById('doc-title');
+    const statusEl = document.getElementById('save-status');
+    const setStatus = msg => { if (statusEl) statusEl.textContent = msg; };
+    if (!grid) return;
 
-    // Сохраняем актуальный заголовок предыдущей вкладки в кэш
+    // 1. Сохраняем текущее состояние и зеркало покидаемой страницы
     if (activeId && columns.has(activeId)) {
       const prev = columns.get(activeId);
-      if (titleEl) prev.title = titleEl.textContent.trim() || prev.title;
-      prev.gridEl.removeAttribute('id');
+      prev.scrollPos = prev.el.scrollTop;
+      prev.title = titleEl?.textContent.trim() || prev.title;
+      const barTitle = prev.el.querySelector('.c-title');
+      if (barTitle) barTitle.textContent = prev.title;
+
+      // Запоминаем выделенную строку на старой странице
+      const rowsEls = Array.from(grid.querySelectorAll('.row-group'));
+      prev.activeIndex = rowsEls.findIndex(r => r.classList.contains('active'));
+      if (prev.activeIndex === -1) prev.activeIndex = null;
+
+      // Копируем HTML в зеркало, чтобы страница не пустела при свайпе
+      prev.mirrorEl.innerHTML = grid.innerHTML;
+      prev.mirrorEl.querySelectorAll('[contenteditable]').forEach(el => el.removeAttribute('contenteditable'));
+      prev.mirrorEl.style.display = '';
     }
 
+    // 2. Переносим живой #grid в новую активную страницу
     activeId = docId;
     const next = columns.get(docId);
+    next.mirrorEl.style.display = 'none';
+    next.el.appendChild(grid);
 
-    // Просто переносим id="grid" на уже готовую отрисованную сетку — 0 перерисовок!
-    next.gridEl.id = 'grid';
-
-    // Обновляем состояние в SheetStore в памяти
+    // 3. Обновляем состояние в SheetStore без потери ссылки на объект state
     SheetStore.setCurrentDocId(docId);
     const storeState = SheetStore.getState();
     storeState.title = next.title;
     storeState.rows = next.rows;
 
     if (titleEl) titleEl.textContent = next.title;
-  }
+    const barTitle = next.el.querySelector('.c-title');
+    if (barTitle) barTitle.textContent = next.title;
 
-  function renderColumnOnce(col) {
-    const statusEl = document.getElementById('save-status');
-    const setStatus = msg => { if (statusEl) statusEl.textContent = msg; };
+    // 4. Синхронно отрисовываем живую сетку с поддержкой фокуса строки
+    if (window.SheetModules.renderer) {
+      const selectRow = (idx) => {
+        next.activeIndex = idx;
+        grid.querySelectorAll('.row-group').forEach((g, i) => {
+          g.classList.toggle('active', i === idx);
+        });
+      };
 
-    if (!window.SheetModules.renderer || !col.gridEl) return;
+      window.SheetModules.renderer.renderGrid(grid, next.rows, next.activeIndex, {
+        onSelect: (idx) => selectRow(idx),
+        onBeforeChange: () => SheetStore.pushHistory(next.title, next.activeIndex, null),
+        onChange: () => {
+          if (titleEl) {
+            next.title = titleEl.textContent.trim() || next.title;
+            const hText = next.el.querySelector('.c-title');
+            if (hText) hText.textContent = next.title;
+          }
+          SheetStore.save(next.title, setStatus);
+        },
+        onNotify: setStatus
+      });
+    }
 
-    window.SheetModules.renderer.renderGrid(col.gridEl, col.rows, null, {
-      onSelect: () => {
-        if (activeId !== col.id) switchActiveColumn(col.id);
-      },
-      onBeforeChange: () => {
-        if (activeId !== col.id) switchActiveColumn(col.id);
-        SheetStore.pushHistory(col.title, null, null);
-      },
-      onChange: () => {
-        const titleEl = document.getElementById('doc-title');
-        if (activeId === col.id && titleEl) {
-          col.title = titleEl.textContent.trim() || col.title;
-          const barTitle = col.el.querySelector('.c-title');
-          if (barTitle) barTitle.textContent = col.title;
-        }
-        SheetStore.save(col.title, setStatus);
-      },
-      onNotify: setStatus
-    });
+    next.el.scrollTop = next.scrollPos || 0;
+    window.SheetModules.collapse?.syncGrid?.();
   }
 
   function createContainerEl(docId, title, closable) {
@@ -138,7 +155,7 @@ window.SheetModules.multiView = (() => {
         <span class="c-title">${title}</span>
         ${closable ? '<button type="button" class="container-close">✕</button>' : ''}
       </div>
-      <div class="grid-table"></div>
+      <div class="grid-table mirror-grid"></div>
     `;
     if (closable) {
       sec.querySelector('.container-close').onclick = () => closeColumn(docId);
@@ -162,7 +179,7 @@ window.SheetModules.multiView = (() => {
     });
 
     if (targetId && targetId !== activeId) {
-      switchActiveColumn(targetId);
+      switchColumn(targetId);
     }
   }
 
@@ -180,8 +197,12 @@ window.SheetModules.multiView = (() => {
     const firstContainer = document.createElement('section');
     firstContainer.className = 'container';
     firstContainer.dataset.docId = firstId;
-    firstContainer.innerHTML = `<div class="container-bar"><span class="c-title">${state.title || firstId}</span></div>`;
+    firstContainer.innerHTML = `
+      <div class="container-bar"><span class="c-title">${state.title || firstId}</span></div>
+      <div class="grid-table mirror-grid" style="display:none;"></div>
+    `;
 
+    const mirrorEl = firstContainer.querySelector('.mirror-grid');
     grid.parentNode.insertBefore(main, grid);
     firstContainer.appendChild(grid);
     main.appendChild(firstContainer);
@@ -191,12 +212,14 @@ window.SheetModules.multiView = (() => {
       title: state.title || firstId,
       rows: state.rows,
       el: firstContainer,
-      gridEl: grid
+      mirrorEl,
+      scrollPos: 0,
+      activeIndex: null
     };
     columns.set(firstId, firstCol);
     activeId = firstId;
 
-    // Синхронизируем данные первой колонки при стартовой загрузке с сервера
+    // Синхронизируем данные первой страницы после стартовой загрузки с сервера
     new MutationObserver(() => {
       if (activeId === firstId) {
         const st = SheetStore.getState();
@@ -210,7 +233,7 @@ window.SheetModules.multiView = (() => {
     let snapTimer = null;
     main.addEventListener('scroll', () => {
       clearTimeout(snapTimer);
-      snapTimer = setTimeout(() => detectCenteredColumn(main), 150);
+      snapTimer = setTimeout(() => detectCenteredColumn(main), 140);
     }, { passive: true });
   }
 
@@ -220,7 +243,7 @@ window.SheetModules.multiView = (() => {
 
     if (!columns.has(docId)) {
       const el = createContainerEl(docId, title, true);
-      const gridEl = el.querySelector('.grid-table');
+      const mirrorEl = el.querySelector('.mirror-grid');
       main.appendChild(el);
 
       const res = await fetch(`/api/load?doc=${encodeURIComponent(docId)}`, { cache: 'no-store' }).catch(() => null);
@@ -237,16 +260,20 @@ window.SheetModules.multiView = (() => {
       const finalTitle = data?.title || title;
       el.querySelector('.c-title').textContent = finalTitle;
 
-      const colObj = { id: docId, title: finalTitle, rows, el, gridEl };
-      columns.set(docId, colObj);
-
-      // Отрисовываем сетку ОДИН РАЗ при открытии
-      renderColumnOnce(colObj);
+      columns.set(docId, {
+        id: docId,
+        title: finalTitle,
+        rows,
+        el,
+        mirrorEl,
+        scrollPos: 0,
+        activeIndex: null
+      });
     }
 
     const col = columns.get(docId);
     isProgrammaticScroll = true;
-    switchActiveColumn(docId);
+    switchColumn(docId);
     main.scrollTo({ left: col.el.offsetLeft, behavior: 'smooth' });
     setTimeout(() => { isProgrammaticScroll = false; }, 350);
   }
@@ -257,7 +284,7 @@ window.SheetModules.multiView = (() => {
 
     const nextId = Array.from(columns.keys()).find(id => id !== docId);
     if (activeId === docId && nextId) {
-      switchActiveColumn(nextId);
+      switchColumn(nextId);
     }
     col.el.remove();
     columns.delete(docId);
@@ -273,34 +300,30 @@ window.SheetModules.multiView = (() => {
         const m = (item.querySelector('.doc-meta')?.textContent || '').match(/^([^\s]+)\.json/);
         if (!m || columns.has(m[1])) return;
 
-        item.dataset.colBtn = '1';
-        const docId = m[1];
-        const title = item.querySelector('.doc-name')?.textContent.replace(/^●\s*/, '') || docId;
-
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'doc-restore-btn';
-        btn.style.marginRight = '6px';
-        btn.textContent = '◫ Рядом';
-        btn.onclick = e => {
-          e.stopPropagation();
-          document.getElementById('docs-overlay').style.display = 'none';
-          document.getElementById('docs-modal').style.display = 'none';
-          openColumn(docId, title);
-        };
-
-        const del = item.querySelector('.doc-del-btn');
-        if (del) item.insertBefore(btn, del);
-        else item.appendChild(btn);
-      });
-    }).observe(list, { childList: true });
-  }
-
-  document.addEventListener('DOMContentLoaded', () => {
-    injectStyles();
-    initLayout();
-    hookDocsList();
-  });
-
-  return { openColumn, closeColumn };
+item.dataset.colBtn = '1';
+const docId = m[1];
+const title = item.querySelector('.doc-name')?.textContent.replace(/^●\s*/, '') || docId;
+const btn = document.createElement('button');
+btn.type = 'button';
+btn.className = 'doc-restore-btn';
+btn.style.marginRight = '6px';
+btn.textContent = '◫ Рядом';
+btn.onclick = e => {
+  e.stopPropagation();
+  document.getElementById('docs-overlay').style.display = 'none';
+  document.getElementById('docs-modal').style.display = 'none';
+  openColumn(docId, title);
+};
+const del = item.querySelector('.doc-del-btn');
+if (del) item.insertBefore(btn, del);
+else item.appendChild(btn);
+});
+}).observe(list, { childList: true });
+}
+document.addEventListener('DOMContentLoaded', () => {
+  injectStyles();
+  initLayout();
+  hookDocsList();
+});
+return { openColumn, closeColumn };
 })();
