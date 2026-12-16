@@ -1,8 +1,39 @@
 window.SheetModules = window.SheetModules || {};
 window.SheetModules.modes = (() => {
-  const list = [{ id: 'read', t: '👁 Чтение' }, { id: 'edit', t: '✏ Редакт.' }, { id: 'paste', t: '📋 Вставка' }];
-  let cur = localStorage.getItem('grid_mode') || 'read';
-  const sync = () => { const b = document.getElementById('btn-top-mode'); if (b) { b.textContent = list.find(x => x.id === cur)?.t || ''; b.onclick = () => { cur = list[(list.findIndex(x => x.id === cur) + 1) % list.length].id; localStorage.setItem('grid_mode', cur); sync(); document.getElementById('grid')?.click(); }; } };
-  document.addEventListener('DOMContentLoaded', sync);
-  return { getMode: () => cur, getBadge: () => '', isCellLocked: () => false, canEditCell: () => cur === 'edit', canPasteCell: () => cur === 'paste', canEditTitle: () => cur === 'edit', canModifyStructure: () => cur !== 'read', renderMenu: () => {} };
+  const ITEMS = [{ id: 'read', label: '👁 Чтение' }, { id: 'edit', label: '✏ Редакт.' }, { id: 'paste', label: '📋 Вставка' }];
+  let active = localStorage.getItem('grid_sheet_mode_v2') || 'read';
+  let controller = null;
+
+  function updateBtn() {
+    const el = document.getElementById('btn-top-mode');
+    if (!el) return;
+    el.textContent = (ITEMS.find(x => x.id === active) || ITEMS[0]).label;
+    el.onclick = () => {
+      active = ITEMS[(ITEMS.findIndex(x => x.id === active) + 1) % ITEMS.length].id;
+      localStorage.setItem('grid_sheet_mode_v2', active);
+      updateBtn();
+      if (controller) controller.refresh();
+    };
+  }
+
+  function locked(rows, r, c) {
+    const row = rows[r];
+    if (!row || row.locked || (row.lockedCols && row.lockedCols[c])) return true;
+    for (let i = r; i >= 0; i--) if (rows[i].tpl === 'header') return Boolean(rows[i].locked);
+    return false;
+  }
+
+  document.addEventListener('DOMContentLoaded', updateBtn);
+
+  return {
+    bindApp(api) { controller = api; updateBtn(); },
+    getMode: () => active,
+    getBadge: () => '',
+    isCellLocked: locked,
+    canEditCell: (rows, r, c) => active === 'edit' && !locked(rows, r, c),
+    canPasteCell: (rows, r, c) => active === 'paste' && !locked(rows, r, c),
+    canEditTitle: () => active === 'edit',
+    canModifyStructure: () => active === 'edit' || active === 'paste',
+    renderMenu: () => {}
+  };
 })();

@@ -15,6 +15,8 @@ document.addEventListener('DOMContentLoaded', () => {
   ModTemplates.init();
 
   const appApi = ModActions.createController(dom);
+  window.SheetModules.modes?.bindApp?.(appApi);
+
   ModMenu.init(appApi);
 
   dom.btnDel.addEventListener('click', () => appApi.deleteRow());
