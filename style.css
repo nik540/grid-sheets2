@@ -426,22 +426,29 @@ body {
   color: var(--muted-color);
 }
 
-/* Список сохранённых копий (backups/) в 2 строки с горизонтальной прокруткой */
+/* Увеличиваем высоту основного списка таблиц */
+#docs-list {
+  max-height: 68vh;
+}
+
+/* Список сохранённых копий (backups/) в 1 строку с горизонтальной прокруткой */
 #backups-list {
-  display: grid;
-  grid-auto-flow: column;
-  grid-template-rows: repeat(2, auto);
-  grid-auto-columns: minmax(220px, 75%);
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
   overflow-x: auto;
   overflow-y: hidden;
   max-height: none;
   gap: 6px;
   padding: 8px 10px;
+  border-bottom: none;
   scroll-snap-type: x proximity;
   -webkit-overflow-scrolling: touch;
 }
 
 #backups-list .doc-item {
+  flex: 0 0 auto;
+  min-width: 215px;
   border: 1px solid var(--border-color);
   border-radius: 8px;
   padding: 6px 10px;
@@ -449,10 +456,8 @@ body {
   scroll-snap-align: start;
 }
 
-/* Если копий пока нет — растягиваем заглушку на всю ширину */
 #backups-list .doc-empty {
-  grid-row: 1 / 3;
-  grid-column: 1 / -1;
   width: 100%;
+  padding: 8px;
 }
 
