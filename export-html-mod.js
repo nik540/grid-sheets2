@@ -87,7 +87,8 @@ body { padding-bottom: 24px; }
   }
 
   document.addEventListener('DOMContentLoaded', () => {
-    const fileGrid = document.querySelector('#file-section .option-grid');
+    const fileGrid = document.querySelector('#docs-file-bar .option-grid')
+
     if (!fileGrid) return;
 
     const btn = document.createElement('div');

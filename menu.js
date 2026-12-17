@@ -186,5 +186,15 @@ window.SheetModules.menu = (() => {
     dom.tplMenu.style.display = 'none';
   }
 
+function close() {
+  dom.overlay.style.display = 'none';
+  dom.tplMenu.style.display = 'none';
+  const docsOverlay = document.getElementById('docs-overlay');
+  const docsModal = document.getElementById('docs-modal');
+  if (docsOverlay) docsOverlay.style.display = 'none';
+  if (docsModal) docsModal.style.display = 'none';
+}
+
+
   return { init, open, close };
 })();

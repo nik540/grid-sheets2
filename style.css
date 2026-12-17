@@ -476,5 +476,34 @@ body {
   padding: 8px;
 }
 
+/* Горизонтальная лента файловых кнопок над #backups-list */
+#docs-file-bar {
+  flex: 0 0 auto;
+  border-top: 4px solid var(--header-bg);
+  border-bottom: 1px solid var(--border-color);
+  background: var(--surface-color);
+  padding: 6px 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+#docs-file-bar .option-grid {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+#docs-file-bar .option {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  font-size: 13px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-color);
+  white-space: nowrap;
+}
+
 
 
