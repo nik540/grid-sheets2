@@ -44,7 +44,7 @@ window.SheetModules.docs = (() => {
     };
 
     overlayEl.style.display = 'block';
-    modalEl.style.display = 'block';
+    modalEl.style.display = 'flex';
 
     await renderLists();
   }

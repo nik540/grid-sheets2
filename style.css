@@ -426,13 +426,27 @@ body {
   color: var(--muted-color);
 }
 
-/* Увеличиваем высоту основного списка таблиц */
-#docs-list {
-  max-height: 72vh;
+/* Резиновое модальное окно под любую высоту экрана смартфона */
+.docs-modal {
+  top: 12px;
+  bottom: 12px;
+  max-height: calc(100dvh - 24px);
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
 }
 
-/* Список сохранённых копий (backups/) в 1 строку с горизонтальной прокруткой */
+/* Основной список таблиц автоматически забирает всё свободное пространство */
+#docs-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+}
+
+/* Лента резервных копий всегда прижата к низу окна в 1 строку */
 #backups-list {
+  flex: 0 0 auto;
   display: flex;
   flex-direction: row;
   flex-wrap: nowrap;
@@ -442,6 +456,7 @@ body {
   gap: 6px;
   padding: 8px 10px;
   border-bottom: none;
+  background: var(--surface-color);
   scroll-snap-type: x proximity;
   -webkit-overflow-scrolling: touch;
 }
@@ -452,7 +467,7 @@ body {
   border: 1px solid var(--border-color);
   border-radius: 8px;
   padding: 6px 10px;
-  background: var(--surface-color);
+  background: var(--bg-color);
   scroll-snap-align: start;
 }
 
@@ -460,4 +475,6 @@ body {
   width: 100%;
   padding: 8px;
 }
+
+
 
