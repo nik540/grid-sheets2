@@ -505,5 +505,13 @@ body {
   white-space: nowrap;
 }
 
+body[data-view-mode="read"] {
+  padding-bottom: 12px;
+}
+
+body[data-view-mode="read"] #bottom-bar {
+  display: none;
+}
+
 
 
