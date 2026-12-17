@@ -75,7 +75,7 @@ const SheetStore = (() => {
 
   async function saveNow(titleText, onStatus) {
     clearTimeout(saveTimer);
-    if (onStatus) onStatus('Сохранение...');
+    if (onStatus) onStatus('Сохран...');
 
     state.title = titleText;
     const payload = JSON.stringify(state);
@@ -97,18 +97,18 @@ const SheetStore = (() => {
         if (info.docId && info.docId !== currentDocId) {
           setCurrentDocId(info.docId);
         }
-        if (onStatus) onStatus('Сохранено ✓');
+        if (onStatus) onStatus('Готово ✓');
         return;
       }
     } catch (e) {}
 
     if (onStatus) {
-      onStatus(localOk ? 'Локально ✓' : 'Ошибка сохранения');
+      onStatus(localOk ? 'Локал ✓' : 'Ошибка');
     }
   }
 
   function save(titleText, onStatus) {
-    if (onStatus) onStatus('Сохранение...');
+    if (onStatus) onStatus('Сохран...');
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => saveNow(titleText, onStatus), 300);
   }

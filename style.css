@@ -40,8 +40,41 @@ body {
 }
 
 .top-bar { padding: 4px 12px; border-bottom: 1px solid var(--border-color); display: flex; align-items: center; gap: 8px; position: sticky; top: 0; background: var(--bg-color); z-index: 10; }
-#doc-title { font-size: 17px; font-weight: 500; padding: 4px 6px; border-radius: 4px; outline: none; flex: 1; min-width: 0; }
-.top-mode-btn { padding: 5px 10px; border: 1px solid var(--accent-color); border-radius: 6px; background: var(--accent-soft); color: var(--accent-color); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+#doc-title {
+  font-size: 16px;
+  font-weight: 500;
+  padding: 4px 6px;
+  border-radius: 4px;
+  outline: none;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#doc-title:focus {
+  white-space: normal;
+  overflow: visible;
+  box-shadow: inset 0 0 0 2px var(--accent-color);
+}
+
+.top-mode-btn {
+  padding: 5px 8px;
+  border: 1px solid var(--accent-color);
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent-color);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.top-mode-btn:empty {
+  display: none;
+}
 .top-mode-btn:empty { display: none; }
 
 
@@ -50,8 +83,13 @@ body {
 }
 
 #save-status {
-  font-size: 12px;
+  font-size: 10px;
+  line-height: 1.15;
   color: var(--muted-color);
+  max-width: 56px;
+  text-align: right;
+  word-break: break-word;
+  flex-shrink: 0;
 }
 
 .grid-table {

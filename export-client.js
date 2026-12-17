@@ -31,7 +31,7 @@ window.SheetModules.exporter = (() => {
         onLoaded(serverState);
         if (onStatus) onStatus('Файл ✓');
       } else {
-        if (onStatus) onStatus('Сервер недоступен');
+        if (onStatus) onStatus('Офлайн');
       }
     });
   }
@@ -50,7 +50,7 @@ window.SheetModules.exporter = (() => {
           return;
         }
         onImported(parsed);
-        if (onStatus) onStatus('JSON загружен ✓');
+        if (onStatus) onStatus('загружен ✓');
       } else if (fileName.endsWith('.xlsx')) {
         const res = await fetch('/api/import-xlsx', {
           method: 'POST',
@@ -58,17 +58,17 @@ window.SheetModules.exporter = (() => {
           body: file
         });
         if (!res.ok) {
-          if (onStatus) onStatus('Ошибка XLSX');
+          if (onStatus) onStatus('Ошибка');
           return;
         }
         const importedData = await res.json();
         onImported(importedData);
-        if (onStatus) onStatus('Excel загружен ✓');
+        if (onStatus) onStatus('загружен ✓');
       } else {
         if (onStatus) onStatus('Только .xlsx / .json');
       }
     } catch (e) {
-      if (onStatus) onStatus('Ошибка импорта');
+      if (onStatus) onStatus('Ошибка');
     }
   }
 

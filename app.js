@@ -16,6 +16,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const appApi = ModActions.createController(dom);
   window.SheetModules.modes?.bindApp?.(appApi);
+  const btnTopDocs = document.getElementById('btn-top-docs');
+  if (btnTopDocs) {
+    if (window.SheetModules.docs) {
+      btnTopDocs.addEventListener('click', () => window.SheetModules.docs.openModal(appApi));
+    } else {
+      btnTopDocs.style.display = 'none';
+    }
+  }
 
   ModMenu.init(appApi);
 

@@ -19,7 +19,6 @@ window.SheetModules.menu = (() => {
       historySection: document.getElementById('history-section'),
       btnUndo: document.getElementById('btn-undo'),
       btnRedo: document.getElementById('btn-redo'),
-      btnDocsManager: document.getElementById('btn-docs-manager'),
       btnSave: document.getElementById('btn-save'),
       btnImport: document.getElementById('btn-import'),
       fileImportInput: document.getElementById('file-import-input'),
@@ -93,12 +92,6 @@ window.SheetModules.menu = (() => {
     dom.btnAdd.addEventListener('pointercancel', () => clearTimeout(holdTimer));
     dom.btnAdd.addEventListener('contextmenu', e => e.preventDefault());
 
-    if (dom.btnDocsManager && ModDocs) {
-      dom.btnDocsManager.addEventListener('click', () => {
-        close();
-        ModDocs.openModal(appApi);
-      });
-    }
 
     if (dom.btnSave) {
       dom.btnSave.addEventListener('click', () => {
