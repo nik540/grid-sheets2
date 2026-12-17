@@ -60,7 +60,8 @@ window.SheetModules.universalImport = (() => {
   }
 
   document.addEventListener('DOMContentLoaded', () => {
-    const grid = document.querySelector('#file-section .option-grid');
+    const grid = document.querySelector('#docs-file-bar .option-grid')
+
     if (!grid) return;
 
     const input = Object.assign(document.createElement('input'), {
