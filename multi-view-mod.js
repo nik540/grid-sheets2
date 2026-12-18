@@ -21,7 +21,6 @@ window.SheetModules.multiView = (() => {
       .main {
         position: fixed;
         top: ${topH}px;
-        bottom: ${botH}px;
         left: 0;
         right: 0;
         display: grid;
@@ -200,6 +199,18 @@ window.SheetModules.multiView = (() => {
       clearTimeout(snapTimer);
       snapTimer = setTimeout(() => detectCenteredColumn(main), 140);
     }, { passive: true });
+  
+        const syncHeight = () => {
+      const vv = window.visualViewport;
+      const isKb = Boolean(vv && vv.height < window.screen.height * 0.72);
+      document.body.classList.toggle('kb-open', isKb);
+      const bot = (isKb || document.body.dataset.viewMode !== 'edit') ? 0 : (document.getElementById('bottom-bar')?.offsetHeight || 52);
+      main.style.height = `${Math.max(120, (vv ? vv.height : window.innerHeight) - (document.getElementById('top-bar')?.offsetHeight || 44) - bot)}px`;
+    };
+    window.visualViewport?.addEventListener('resize', syncHeight);
+    syncHeight();
+
+    
   }
 
   async function openColumn(docId, title = docId) {
