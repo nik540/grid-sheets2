@@ -165,6 +165,7 @@ body {
   pointer-events: none;
 }
 
+
 .bottom-bar {
   position: fixed;
   bottom: 0;
@@ -524,3 +525,5 @@ body[data-view-mode="paste"] #bottom-bar,
 body.kb-open #bottom-bar {
   display: none !important;
 }
+
+""
