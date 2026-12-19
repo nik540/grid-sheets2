@@ -161,7 +161,8 @@ body {
   top: 2px;
   right: 4px;
   font-size: 10px;
-  opacity: 0.6;
+  filter: grayscale(1) brightness(1.4);
+  opacity: 0.35;
   pointer-events: none;
 }
 
@@ -526,4 +527,3 @@ body.kb-open #bottom-bar {
   display: none !important;
 }
 
-""
