@@ -162,7 +162,7 @@ body {
   right: 4px;
   font-size: 10px;
   filter: grayscale(1) brightness(1.4);
-  opacity: 0.35;
+  opacity: 0.3;
   pointer-events: none;
 }
 
