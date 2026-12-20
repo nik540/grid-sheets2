@@ -28,7 +28,6 @@ window.SheetModules.menu = (() => {
     };
 
     const ModTemplates = window.SheetModules.templates;
-    const ModDocs = window.SheetModules.docs || null;
 
     const initialTpl = ModTemplates.getTemplate(ModTemplates.getCurrentId());
     if (initialTpl && dom.btnAdd) {
@@ -92,10 +91,14 @@ window.SheetModules.menu = (() => {
     dom.btnAdd.addEventListener('pointercancel', () => clearTimeout(holdTimer));
     dom.btnAdd.addEventListener('contextmenu', e => e.preventDefault());
 
-
+    // Принудительное сохранение на диск по нажатию кнопки
     if (dom.btnSave) {
       dom.btnSave.addEventListener('click', () => {
-        appApi.saveNow();
+        if (typeof appApi.saveNow === 'function') {
+          appApi.saveNow();
+        } else {
+          appApi.save();
+        }
         close();
       });
     }
@@ -181,20 +184,15 @@ window.SheetModules.menu = (() => {
     dom.tplMenu.style.display = 'block';
   }
 
+  // Единая функция закрытия главного и файлового меню
   function close() {
-    dom.overlay.style.display = 'none';
-    dom.tplMenu.style.display = 'none';
+    if (dom.overlay) dom.overlay.style.display = 'none';
+    if (dom.tplMenu) dom.tplMenu.style.display = 'none';
+    const docsOverlay = document.getElementById('docs-overlay');
+    const docsModal = document.getElementById('docs-modal');
+    if (docsOverlay) docsOverlay.style.display = 'none';
+    if (docsModal) docsModal.style.display = 'none';
   }
-
-function close() {
-  dom.overlay.style.display = 'none';
-  dom.tplMenu.style.display = 'none';
-  const docsOverlay = document.getElementById('docs-overlay');
-  const docsModal = document.getElementById('docs-modal');
-  if (docsOverlay) docsOverlay.style.display = 'none';
-  if (docsModal) docsModal.style.display = 'none';
-}
-
 
   return { init, open, close };
 })();

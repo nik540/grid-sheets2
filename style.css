@@ -87,11 +87,6 @@ body {
   display: none;
 }
 
-.top-mode-btn:empty {
-  display: none;
-}
-
-
 .mode-badge:not(:empty) {
   display: inline-block;
 }
@@ -166,7 +161,6 @@ body {
   pointer-events: none;
 }
 
-
 .bottom-bar {
   position: fixed;
   bottom: 0;
@@ -176,7 +170,7 @@ body {
   border-top: 1px solid var(--border-color);
   padding: 10px 12px;
   display: flex;
-  gap: 10px;
+  gap: 8px;
   z-index: 20;
 }
 
@@ -198,7 +192,7 @@ body {
 }
 
 .add-btn {
-  flex: 7;
+  flex: 5;
   background: var(--accent-color);
   color: #ffffff;
 }
@@ -207,8 +201,22 @@ body {
   opacity: 0.85;
 }
 
+.lock-btn {
+  flex: 2.5;
+  background: var(--surface-color);
+  color: var(--text-color);
+  border: 1px solid var(--border-color);
+  font-size: 13px;
+}
+
+.lock-btn.is-locked-state {
+  background: var(--accent-soft);
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+}
+
 .del-btn {
-  flex: 3;
+  flex: 2.5;
   background: var(--danger-bg);
   color: var(--danger-color);
 }
@@ -330,13 +338,14 @@ body {
   border-right: none;
 }
 
-/* Окно управления таблицами и резервными копиями */
+/* Модальное окно управления таблицами и резервными копиями */
 .docs-modal {
-  bottom: 20px;
-  top: 20px;
-  max-height: none;
+  top: 12px;
+  bottom: 12px;
+  max-height: calc(100dvh - 24px);
   display: none;
-  overflow-y: auto;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .docs-header {
@@ -348,9 +357,7 @@ body {
   font-size: 15px;
   border-bottom: 1px solid var(--border-color);
   background: var(--surface-color);
-  position: sticky;
-  top: 0;
-  z-index: 2;
+  flex-shrink: 0;
 }
 
 .docs-close-btn {
@@ -366,12 +373,19 @@ body {
   padding: 10px 12px;
   border-bottom: 1px solid var(--border-color);
   display: flex;
+  flex-shrink: 0;
 }
 
 .docs-scroll-box {
-  max-height: 34vh;
   overflow-y: auto;
   border-bottom: 4px solid var(--header-bg);
+}
+
+/* Основной список таблиц автоматически забирает всё свободное пространство */
+#docs-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .doc-item {
@@ -442,56 +456,6 @@ body {
   color: var(--muted-color);
 }
 
-/* Резиновое модальное окно под любую высоту экрана смартфона */
-.docs-modal {
-  top: 12px;
-  bottom: 12px;
-  max-height: calc(100dvh - 24px);
-  display: none;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-/* Основной список таблиц автоматически забирает всё свободное пространство */
-#docs-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  max-height: none;
-  overflow-y: auto;
-}
-
-/* Лента резервных копий всегда прижата к низу окна в 1 строку */
-#backups-list {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: row;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  overflow-y: hidden;
-  max-height: none;
-  gap: 6px;
-  padding: 8px 10px;
-  border-bottom: none;
-  background: var(--surface-color);
-  scroll-snap-type: x proximity;
-  -webkit-overflow-scrolling: touch;
-}
-
-#backups-list .doc-item {
-  flex: 0 0 auto;
-  min-width: 215px;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  padding: 6px 10px;
-  background: var(--bg-color);
-  scroll-snap-align: start;
-}
-
-#backups-list .doc-empty {
-  width: 100%;
-  padding: 8px;
-}
-
 /* Горизонтальная лента файловых кнопок над #backups-list */
 #docs-file-bar {
   flex: 0 0 auto;
@@ -521,9 +485,39 @@ body {
   white-space: nowrap;
 }
 
+/* Лента резервных копий всегда прижата к низу окна в 1 строку */
+#backups-list {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: none;
+  background: var(--surface-color);
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+
+#backups-list .doc-item {
+  flex: 0 0 auto;
+  min-width: 215px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: var(--bg-color);
+  scroll-snap-align: start;
+}
+
+#backups-list .doc-empty {
+  width: 100%;
+  padding: 8px;
+}
+
 body[data-view-mode="read"] #bottom-bar,
 body[data-view-mode="paste"] #bottom-bar,
 body.kb-open #bottom-bar {
   display: none !important;
 }
-

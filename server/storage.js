@@ -5,6 +5,10 @@ let rootDir = '';
 let sheetsDir = '';
 let backupsDir = '';
 
+// Минимальный интервал между автоматическими бэкапами (3 минуты),
+// чтобы частый ввод текста с клавиатуры не затирал историю снапшотов
+const AUTO_BACKUP_INTERVAL_MS = 3 * 60 * 1000;
+
 // Очистка имени файла от опасных символов (поддерживает кириллицу и латиницу)
 function sanitizeId(raw) {
   const clean = String(raw || '')
@@ -118,27 +122,40 @@ function deleteDoc(docId) {
   const filePath = getSheetPath(safeId);
   if (!fs.existsSync(filePath)) return false;
 
-  createBackupSnapshot(safeId, filePath);
+  createBackupSnapshot(safeId, filePath, true);
   fs.unlinkSync(filePath);
   return true;
 }
 
 // Создание снапшота в backups/<id>/ с ротацией (хранятся последние 15 копий)
-function createBackupSnapshot(safeId, sourcePath) {
+function createBackupSnapshot(safeId, sourcePath, force = false) {
   try {
     const docBkpDir = getDocBackupDir(safeId);
     if (!fs.existsSync(docBkpDir)) fs.mkdirSync(docBkpDir, { recursive: true });
+
+    const allBkps = fs.readdirSync(docBkpDir)
+      .filter(f => f.endsWith('.json'))
+      .sort();
+
+    // Если это автосохранение, проверяем возраст самого свежего бэкапа
+    if (!force && allBkps.length > 0) {
+      const latestPath = path.join(docBkpDir, allBkps[allBkps.length - 1]);
+      const latestStat = fs.statSync(latestPath);
+      if (Date.now() - latestStat.mtimeMs < AUTO_BACKUP_INTERVAL_MS) {
+        return;
+      }
+    }
 
     const now = new Date();
     const stamp = now.toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const bkpFile = path.join(docBkpDir, `${stamp}.json`);
     fs.copyFileSync(sourcePath, bkpFile);
 
-    const allBkps = fs.readdirSync(docBkpDir)
+    const updatedBkps = fs.readdirSync(docBkpDir)
       .filter(f => f.endsWith('.json'))
       .sort();
-    while (allBkps.length > 15) {
-      const oldest = allBkps.shift();
+    while (updatedBkps.length > 15) {
+      const oldest = updatedBkps.shift();
       fs.unlinkSync(path.join(docBkpDir, oldest));
     }
   } catch (e) {}
@@ -168,9 +185,9 @@ function saveAtomically(docId, parsedObj, jsonString, callback) {
     } catch (e) {}
   }
 
-  // Создаём снапшот предыдущего состояния перед перезаписью
+  // Создаём снапшот предыдущего состояния (с учётом антиспам-интервала)
   if (fs.existsSync(targetFilePath)) {
-    createBackupSnapshot(targetSafeId, targetFilePath);
+    createBackupSnapshot(targetSafeId, targetFilePath, false);
   }
 
   fs.writeFile(tempPath, jsonString, 'utf8', err => {
@@ -212,7 +229,7 @@ function restoreBackup(docId, backupName) {
 
   const raw = fs.readFileSync(bkpPath, 'utf8');
   if (fs.existsSync(targetPath)) {
-    createBackupSnapshot(safeId, targetPath);
+    createBackupSnapshot(safeId, targetPath, true);
   }
   fs.writeFileSync(targetPath, raw, 'utf8');
   return JSON.parse(raw);

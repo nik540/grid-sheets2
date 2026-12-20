@@ -9,7 +9,6 @@ window.SheetModules.multiView = (() => {
     if (document.getElementById('mv-grid-styles')) return;
 
     const topH = document.getElementById('top-bar')?.offsetHeight || 44;
-    const botH = document.getElementById('bottom-bar')?.offsetHeight || 52;
 
     const style = document.createElement('style');
     style.id = 'mv-grid-styles';
@@ -77,6 +76,7 @@ window.SheetModules.multiView = (() => {
       const prev = columns.get(activeId);
       prev.scrollPos = prev.el.scrollTop;
       prev.title = titleEl?.textContent.trim() || prev.title;
+      prev.rows = SheetStore.getState().rows;
 
       const rowsEls = Array.from(grid.querySelectorAll('.row-group'));
       prev.activeIndex = rowsEls.findIndex(r => r.classList.contains('active'));
@@ -93,11 +93,9 @@ window.SheetModules.multiView = (() => {
     next.mirrorEl.style.display = 'none';
     next.el.appendChild(grid);
 
-    // 3. Обновляем SheetStore и заголовок в top-bar
+    // 3. Обновляем SheetStore и уведомляем остальные модули (actions.js, lock-mod.js)
     SheetStore.setCurrentDocId(docId);
-    const storeState = SheetStore.getState();
-    storeState.title = next.title;
-    storeState.rows = next.rows;
+    SheetStore.setState({ title: next.title, rows: next.rows });
 
     if (titleEl) titleEl.textContent = next.title;
 
@@ -108,6 +106,7 @@ window.SheetModules.multiView = (() => {
         grid.querySelectorAll('.row-group').forEach((g, i) => {
           g.classList.toggle('active', i === idx);
         });
+        window.SheetModules.rowLock?.syncButtonUI?.();
       };
 
       window.SheetModules.renderer.renderGrid(grid, next.rows, next.activeIndex, {
@@ -123,6 +122,7 @@ window.SheetModules.multiView = (() => {
 
     next.el.scrollTop = next.scrollPos || 0;
     window.SheetModules.collapse?.syncGrid?.();
+    window.SheetModules.rowLock?.syncButtonUI?.();
   }
 
   function createContainerEl(docId) {
@@ -186,31 +186,43 @@ window.SheetModules.multiView = (() => {
     columns.set(firstId, firstCol);
     activeId = firstId;
 
-    new MutationObserver(() => {
-      if (activeId === firstId) {
-        const st = SheetStore.getState();
-        firstCol.title = st.title;
-        firstCol.rows = st.rows;
+    // Синхронизируем актуальную колонку при загрузке данных с сервера или Undo/Redo
+    SheetStore.subscribe((newState, reason) => {
+      if (reason === 'load' || reason === 'undo' || reason === 'redo') {
+        const currentCol = columns.get(activeId);
+        if (currentCol) {
+          currentCol.title = newState.title;
+          currentCol.rows = newState.rows;
+        }
       }
-    }).observe(grid, { childList: true });
+    });
 
     let snapTimer = null;
     main.addEventListener('scroll', () => {
       clearTimeout(snapTimer);
       snapTimer = setTimeout(() => detectCenteredColumn(main), 140);
     }, { passive: true });
-  
-        const syncHeight = () => {
+
+    const syncHeight = () => {
       const vv = window.visualViewport;
       const isKb = Boolean(vv && vv.height < window.screen.height * 0.72);
       document.body.classList.toggle('kb-open', isKb);
-      const bot = (isKb || document.body.dataset.viewMode !== 'edit') ? 0 : (document.getElementById('bottom-bar')?.offsetHeight || 52);
+      const bot = (isKb || document.body.dataset.viewMode !== 'edit')
+        ? 0
+        : (document.getElementById('bottom-bar')?.offsetHeight || 52);
       main.style.height = `${Math.max(120, (vv ? vv.height : window.innerHeight) - (document.getElementById('top-bar')?.offsetHeight || 44) - bot)}px`;
     };
-    window.visualViewport?.addEventListener('resize', syncHeight);
-    syncHeight();
 
-    
+    window.visualViewport?.addEventListener('resize', syncHeight);
+    window.addEventListener('resize', syncHeight);
+
+    // Пересчитываем высоту области таблиц при переключении режима доступа (Чтение/Редакт./Вставка)
+    new MutationObserver(syncHeight).observe(document.body, {
+      attributes: true,
+      attributeFilter: ['data-view-mode']
+    });
+
+    syncHeight();
   }
 
   async function openColumn(docId, title = docId) {
@@ -287,30 +299,27 @@ window.SheetModules.multiView = (() => {
 
       const docId = m[1];
       const title = item.querySelector('.doc-name')?.textContent.replace(/^●\s*/, '') || docId;
-      const isOpened = columns.has(docId);
-      const delBtn = item.querySelector('.doc-del-btn');
-
-      // Если таблица открыта во вкладке (и открыто больше 1 вкладки) — ставим крестик слева от корзины
-      if (isOpened && columns.size > 1) {
-        const closeBtn = document.createElement('button');
-        closeBtn.type = 'button';
-        closeBtn.className = 'doc-restore-btn mv-tab-btn mv-close-btn';
-        closeBtn.title = 'Закрыть вкладку';
-        closeBtn.textContent = '✕';
-        closeBtn.onclick = e => {
-          e.stopPropagation();
-          closeColumn(docId);
-        };
-        if (delBtn) item.insertBefore(closeBtn, delBtn);
-        else item.appendChild(closeBtn);
-      } else if (!isOpened) {
-        // Если ещё не открыта — кнопка открытия рядом
-        const openBtn = document.createElement('button');
-        openBtn.type = 'button';
-        openBtn.className = 'doc-restore-btn mv-tab-btn';
-        openBtn.textContent = '◫ Рядом';
-        openBtn.onclick = e => {
-          e.stopPropagation();
+const isOpened = columns.has(docId);
+const delBtn = item.querySelector('.doc-del-btn');
+if (isOpened && columns.size > 1) {
+const closeBtn = document.createElement('button');
+closeBtn.type = 'button';
+closeBtn.className = 'doc-restore-btn mv-tab-btn mv-close-btn';
+closeBtn.title = 'Закрыть вкладку';
+closeBtn.textContent = '✕';
+closeBtn.onclick = e => {
+e.stopPropagation();
+closeColumn(docId);
+};
+if (delBtn) item.insertBefore(closeBtn, delBtn);
+else item.appendChild(closeBtn);
+} else if (!isOpened) {
+const openBtn = document.createElement('button');
+openBtn.type = 'button';
+openBtn.className = 'doc-restore-btn mv-tab-btn';
+openBtn.textContent = '◫ Рядом';
+openBtn.onclick = e => {
+e.stopPropagation();
 document.getElementById('docs-overlay').style.display = 'none';
 document.getElementById('docs-modal').style.display = 'none';
 openColumn(docId, title);

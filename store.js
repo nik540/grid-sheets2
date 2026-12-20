@@ -13,6 +13,7 @@ const SheetStore = (() => {
   let history = [];
   let redoStack = [];
   let saveTimer = null;
+  const listeners = new Set();
 
   let state = {
     title: 'Новая таблица',
@@ -22,6 +23,20 @@ const SheetStore = (() => {
       { id: 'r3', tpl: 'darkblock-flat', cols: [{ text: '' }, { text: '' }], locked: false, lockedCols: {} }
     ]
   };
+
+  // Подписка модулей на смену активного документа или состояния
+  function subscribe(fn) {
+    if (typeof fn === 'function') listeners.add(fn);
+    return () => listeners.delete(fn);
+  }
+
+  function notify(reason = 'update') {
+    listeners.forEach(fn => {
+      try {
+        fn(state, reason);
+      } catch (e) {}
+    });
+  }
 
   function getCurrentDocId() {
     return currentDocId;
@@ -34,6 +49,14 @@ const SheetStore = (() => {
     try {
       localStorage.setItem(DOC_ID_KEY, id);
     } catch (e) {}
+  }
+
+  // Прямая установка состояния (используется при свайпе вкладок в multi-view-mod.js)
+  function setState(newState, silent = false) {
+    if (newState && Array.isArray(newState.rows)) {
+      state = newState;
+      if (!silent) notify('switch');
+    }
   }
 
   function uid() {
@@ -67,6 +90,7 @@ const SheetStore = (() => {
       try {
         localStorage.setItem(STORAGE_PREFIX + currentDocId, JSON.stringify(state));
       } catch (e) {}
+      notify('load');
       return state;
     } catch (e) {
       return null;
@@ -126,6 +150,7 @@ const SheetStore = (() => {
     redoStack.push(JSON.stringify({ state, activeIndex, activeCol }));
     const prev = JSON.parse(history.pop());
     state = prev.state;
+    notify('undo');
     return prev;
   }
 
@@ -135,14 +160,18 @@ const SheetStore = (() => {
     history.push(JSON.stringify({ state, activeIndex, activeCol }));
     const next = JSON.parse(redoStack.pop());
     state = next.state;
+    notify('redo');
     return next;
   }
 
   return {
     uid,
+    subscribe,
+    notify,
     getCurrentDocId,
     setCurrentDocId,
     getState: () => state,
+    setState,
     canUndo: () => history.length > 0,
     canRedo: () => redoStack.length > 0,
     load,
