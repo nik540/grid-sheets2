@@ -65,14 +65,16 @@ function buildXlsxBuffer(dataFile) {
 
   // Строки данных
   (rawData.rows || []).forEach(row => {
-    const isHeader = row.tpl === 'header';
+    const isFullRow = row.tpl === 'header' || row.tpl === 'field';
     const idx0 = addSharedString(row.cols ? row.cols[0] : '');
 
-    if (isHeader) {
+    if (isFullRow) {
+      // Стиль s="2" — центрирование (TITLE), стиль s="4" — по левому краю (FIELD)
+      const styleId = row.tpl === 'field' ? 4 : 2;
       sheetRowsXml.push(
         `<row r="${rowNum}" ht="22" customHeight="1">` +
-        `<c r="A${rowNum}" s="2" t="s"><v>${idx0}</v></c>` +
-        `<c r="B${rowNum}" s="2"/>` +
+        `<c r="A${rowNum}" s="${styleId}" t="s"><v>${idx0}</v></c>` +
+        `<c r="B${rowNum}" s="${styleId}"/>` +
         `</row>`
       );
       mergeCellsXml.push(`<mergeCell ref="A${rowNum}:B${rowNum}"/>`);
@@ -157,11 +159,12 @@ function buildXlsxBuffer(dataFile) {
     </border>
   </borders>
   <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-  <cellXfs count="4">
+  <cellXfs count="5">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
     <xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
   </cellXfs>
 </styleSheet>`;
 

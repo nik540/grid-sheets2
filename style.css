@@ -290,8 +290,17 @@ body {
   border-right: none;
 }
 
+/* Размещение 4 пунктов (шаблоны TITLE, FIELD, BLOCK, block) сеткой 2x2 */
 .option-grid.grid-2x2 .option {
   flex: 1 1 50%;
+}
+
+.option-grid.grid-2x2 .option:nth-child(2n) {
+  border-right: none;
+}
+
+.option-grid.grid-2x2 .option:nth-last-child(-n+2) {
+  border-bottom: none;
 }
 
 .option {
