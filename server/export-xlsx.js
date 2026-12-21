@@ -63,14 +63,17 @@ function buildXlsxBuffer(dataFile) {
   mergeCellsXml.push(`<mergeCell ref="A${rowNum}:B${rowNum}"/>`);
   rowNum++;
 
+  // Одноколоночные шаблоны на всю ширину сетки
+  const FULL_WIDTH_TPLS = new Set(['header', 'field', 'code']);
+
   // Строки данных
   (rawData.rows || []).forEach(row => {
-    const isFullRow = row.tpl === 'header' || row.tpl === 'field';
+    const isFullRow = FULL_WIDTH_TPLS.has(row.tpl);
     const idx0 = addSharedString(row.cols ? row.cols[0] : '');
 
     if (isFullRow) {
-      // Стиль s="2" — центрирование (TITLE), стиль s="4" — по левому краю (FIELD)
-      const styleId = row.tpl === 'field' ? 4 : 2;
+      // Стиль s="2" — центрирование (TITLE), стиль s="4" — по левому краю (FIELD, CODE)
+      const styleId = row.tpl === 'header' ? 2 : 4;
       sheetRowsXml.push(
         `<row r="${rowNum}" ht="22" customHeight="1">` +
         `<c r="A${rowNum}" s="${styleId}" t="s"><v>${idx0}</v></c>` +

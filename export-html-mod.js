@@ -10,7 +10,7 @@ window.SheetModules.htmlExport = (() => {
     '.doc-item', '.doc-info', '.doc-name', '.doc-meta', '.doc-empty',
     '.doc-del-btn', '.doc-restore-btn', '.docs-close-btn',
     '.mode-badge', '.status-group', '#save-status',
-    '.row-group.active', '.cell.locked', '.locked'
+    '.row-group.active', '.cell.locked', '.cell.is-locked', '.locked'
   ];
 
   function isRuleNeeded(rule) {
@@ -48,6 +48,12 @@ window.SheetModules.htmlExport = (() => {
     gridClone.querySelectorAll('[contenteditable]').forEach(el => el.removeAttribute('contenteditable'));
     gridClone.querySelectorAll('[spellcheck]').forEach(el => el.removeAttribute('spellcheck'));
     gridClone.querySelectorAll('.active').forEach(el => el.classList.remove('active'));
+    gridClone.querySelectorAll('.is-locked').forEach(el => el.classList.remove('is-locked'));
+
+    // Гарантируем, что пустые половины ячеек cell__0 / cell__00 остаются пустыми
+    gridClone.querySelectorAll('.cell-placeholder').forEach(el => {
+      el.innerHTML = '';
+    });
 
     // 3. Собираем чистый HTML
     const rawTitle = (document.getElementById('doc-title')?.textContent || 'Таблица').trim();
@@ -87,7 +93,7 @@ body { padding-bottom: 24px; }
   }
 
   document.addEventListener('DOMContentLoaded', () => {
-    const fileGrid = document.querySelector('#docs-file-bar .option-grid')
+    const fileGrid = document.querySelector('#docs-file-bar .option-grid');
 
     if (!fileGrid) return;
 

@@ -22,10 +22,26 @@ function buildStaticHtml(rootDir, dataFile, themeId) {
   const renderedRows = (rawData.rows || []).map(row => {
     let rowHtml = templates[row.tpl] || templates[defaultTplKey] || '';
 
+    // Для подстрочных шаблонов cell__0 и cell__00 определяем единственную целевую колонку
+    const isSingleTargetCell = row.tpl === 'cell-0' || row.tpl === 'cell-00';
+    const targetCol = isSingleTargetCell
+      ? (row.targetCol !== undefined ? Number(row.targetCol) : (row.cols?.[1]?.text ? 1 : 0))
+      : null;
+
     rowHtml = rowHtml.replace(
-      /(<div[^>]*class="[^"]*\bcell\b[^"]*"[^>]*data-col="(\d+)"[^>]*>)([\s\S]*?)(<\/div>\s*(?=<div[^>]*data-col=|$))/gi,
-      (full, openTag, colStr, innerHtml, closeTag) => {
+      /(<div[^>]*class="([^"]*\bcell\b[^"]*)"[^>]*data-col="(\d+)"[^>]*>)([\s\S]*?)(<\/div>\s*(?=<div[^>]*data-col=|$))/gi,
+      (full, openTag, classList, colStr, innerHtml, closeTag) => {
         const colIdx = Number(colStr);
+
+        // Пустая невыбранная половина строки остаётся пустым заполнителем .cell-placeholder
+        if (isSingleTargetCell && colIdx !== targetCol) {
+          const placeholderOpenTag = openTag.replace(
+            `class="${classList}"`,
+            `class="${classList} cell-placeholder"`
+          );
+          return `${placeholderOpenTag}${closeTag}`;
+        }
+
         const colData = row.cols ? row.cols[colIdx] : undefined;
 
         if (/data-field="/i.test(innerHtml)) {

@@ -44,8 +44,22 @@ window.SheetModules.renderer = (() => {
       const group = clone.querySelector('.row-group');
       if (rIdx === activeIndex) group.classList.add('active');
 
+      // Для шаблонов cell__0 и cell__00 оставляем только одну целевую колонку с фокусом
+      const isSingleTargetCell = row.tpl === 'cell-0' || row.tpl === 'cell-00';
+      const targetCol = isSingleTargetCell
+        ? (row.targetCol !== undefined ? Number(row.targetCol) : (row.cols?.[1]?.text ? 1 : 0))
+        : null;
+
       group.querySelectorAll('.cell').forEach((cell, cIdx) => {
         const col = cell.dataset.col !== undefined ? Number(cell.dataset.col) : cIdx;
+
+        // Вторая (невыбранная) колонка превращается в пустой заполнитель без ячейки
+        if (isSingleTargetCell && col !== targetCol) {
+          cell.innerHTML = '';
+          cell.classList.add('cell-placeholder');
+          return;
+        }
+
         const fields = cell.querySelectorAll('[data-field]');
 
         const locked = ModModes ? ModModes.isCellLocked(rows, rIdx, col) : false;

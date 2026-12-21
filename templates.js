@@ -28,7 +28,11 @@ window.SheetModules.templates = (() => {
     if (templates[id]) currentTpl = id;
   }
 
-  function addRow(rows, activeIndex, position = 'below') {
+  // Добавление новой строки с учётом активной строки и колонки с фокусом
+  function addRow(rows, activeIndex, position = 'below', activeCol = null) {
+    const isSingleColSubCell = currentTpl === 'cell-0' || currentTpl === 'cell-00';
+    const targetCol = isSingleColSubCell ? (activeCol === 1 ? 1 : 0) : undefined;
+
     const newRow = {
       id: SheetStore.uid(),
       tpl: currentTpl,
@@ -37,13 +41,17 @@ window.SheetModules.templates = (() => {
       lockedCols: {}
     };
 
+    if (targetCol !== undefined) {
+      newRow.targetCol = targetCol;
+    }
+
     if (activeIndex !== null && rows[activeIndex]) {
       const insertIndex = position === 'above' ? activeIndex : activeIndex + 1;
       rows.splice(insertIndex, 0, newRow);
-      return { activeIndex: insertIndex, scrolled: false };
+      return { activeIndex: insertIndex, activeCol: targetCol ?? activeCol, scrolled: false };
     } else {
       rows.push(newRow);
-      return { activeIndex, scrolled: true };
+      return { activeIndex, activeCol: targetCol ?? activeCol, scrolled: true };
     }
   }
 
@@ -59,10 +67,16 @@ window.SheetModules.templates = (() => {
     }
   }
 
-  function convertRow(rows, activeIndex, newTplId) {
+  function convertRow(rows, activeIndex, newTplId, activeCol = null) {
     if (activeIndex === null || !rows[activeIndex]) return false;
     if (rows[activeIndex].tpl === newTplId) return false;
     rows[activeIndex].tpl = newTplId;
+
+    if (newTplId === 'cell-0' || newTplId === 'cell-00') {
+      rows[activeIndex].targetCol = activeCol === 1 ? 1 : 0;
+    } else {
+      delete rows[activeIndex].targetCol;
+    }
     return true;
   }
 

@@ -98,8 +98,9 @@ window.SheetModules.actions = (() => {
         if (document.activeElement) document.activeElement.blur();
         const state = getState();
         recordHistory();
-        const res = ModTemplates.addRow(state.rows, activeIndex, position);
+        const res = ModTemplates.addRow(state.rows, activeIndex, position, activeCol);
         activeIndex = res.activeIndex;
+        if (res.activeCol !== undefined) activeCol = res.activeCol;
         if (res.scrolled) {
           const scroller = dom.grid.closest('.container');
           if (scroller) scroller.scrollTop = scroller.scrollHeight;
@@ -125,7 +126,7 @@ window.SheetModules.actions = (() => {
         if (activeIndex === null || !state.rows[activeIndex]) return;
         if (state.rows[activeIndex].tpl === newTplId) return;
         recordHistory();
-        if (ModTemplates.convertRow(state.rows, activeIndex, newTplId)) {
+        if (ModTemplates.convertRow(state.rows, activeIndex, newTplId, activeCol)) {
           refresh();
           triggerSave();
         }

@@ -1,9 +1,27 @@
 window.SheetModules = window.SheetModules || {};
 
 window.SheetModules.importParsers = (() => {
-  const row = (tpl, c0, c1 = '') => tpl === 'header'
-    ? { id: SheetStore.uid(), tpl, cols: [c0], locked: false }
-    : { id: SheetStore.uid(), tpl, cols: [{ text: c0 }, { text: c1 }], locked: false, lockedCols: {} };
+  // Вспомогательная сборка объекта строки с поддержкой одноколоночных и двухколоночных шаблонов
+  const row = (tpl, c0, c1 = '', targetCol = undefined) => {
+    const isSingleCol = tpl === 'header' || tpl === 'field' || tpl === 'code';
+    if (isSingleCol) {
+      return { id: SheetStore.uid(), tpl, cols: [c0], locked: false, lockedCols: {} };
+    }
+
+    const item = {
+      id: SheetStore.uid(),
+      tpl,
+      cols: [{ text: c0 }, { text: c1 }],
+      locked: false,
+      lockedCols: {}
+    };
+
+    if (targetCol !== undefined) {
+      item.targetCol = targetCol;
+    }
+
+    return item;
+  };
 
   async function parseJson(file) {
     const data = JSON.parse(await file.text());
@@ -14,16 +32,46 @@ window.SheetModules.importParsers = (() => {
   async function parseHtml(file) {
     const doc = new DOMParser().parseFromString(await file.text(), 'text/html');
     const title = (doc.getElementById('doc-title')?.textContent || file.name.replace(/\.html?$/i, '')).trim();
-    const els = doc.querySelectorAll('#grid .row-group');
+    const els = doc.querySelectorAll('#grid .row-group, .grid-table .row-group');
     if (!els.length) throw new Error('В HTML нет таблицы');
 
     const rows = Array.from(els).map(el => {
-      if (el.classList.contains('header')) return row('header', el.querySelector('.col-full')?.textContent.trim() || '');
+      // 1. Одноколоночные шаблоны (TITLE, FIELD, CODE)
+      if (el.classList.contains('header')) {
+        return row('header', el.querySelector('.col-full')?.textContent.trim() || '');
+      }
+      if (el.classList.contains('field-row')) {
+        return row('field', el.querySelector('.col-full')?.textContent.trim() || '');
+      }
+      if (el.classList.contains('code-row')) {
+        return row('code', el.querySelector('.col-full')?.textContent.trim() || '');
+      }
+
+      // 2. Подстрочные ячейки cell__0 и cell__00 с определением активной колонки по .cell-placeholder
+      if (el.classList.contains('cell-0-row') || el.classList.contains('cell-00-row')) {
+        const tpl = el.classList.contains('cell-00-row') ? 'cell-00' : 'cell-0';
+        const col0El = el.querySelector('[data-col="0"]');
+        const col1El = el.querySelector('[data-col="1"]');
+
+        const isCol0Placeholder = !col0El || col0El.classList.contains('cell-placeholder');
+        const isCol1Placeholder = !col1El || col1El.classList.contains('cell-placeholder');
+
+        const c0 = isCol0Placeholder ? '' : (col0El.textContent.trim() || '');
+        const c1 = isCol1Placeholder ? '' : (col1El.textContent.trim() || '');
+
+        // Если левая колонка помечена как заглушка, активной была правая колонка (1), иначе левая (0)
+        const targetCol = (isCol0Placeholder && !isCol1Placeholder) ? 1 : 0;
+
+        return row(tpl, c0, c1, targetCol);
+      }
+
+      // 3. Стандартные двухколоночные блоки (BLOCK, block)
       const tpl = el.classList.contains('darkblock-flat') ? 'darkblock-flat' : 'darkblock';
       const c0 = el.querySelector('[data-col="0"]')?.textContent.trim() || '';
       const c1 = el.querySelector('[data-col="1"]')?.textContent.trim() || '';
       return row(tpl, c0, c1);
     });
+
     return { title, rows };
   }
 
