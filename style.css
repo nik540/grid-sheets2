@@ -280,6 +280,22 @@ body {
   font-size: 13px;
 }
 
+/* Гибкая сетка для произвольного числа шаблонов (3 сверху + 2 снизу) */
+.option-grid.grid-flex .option {
+  flex: 1 1 30%;
+  border-right: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.option-grid.grid-flex .option:nth-child(3n),
+.option-grid.grid-flex .option:last-child {
+  border-right: none;
+}
+
+.option-grid.grid-flex .option:nth-last-child(-n+2) {
+  border-bottom: none;
+}
+
 /* Размещение 3 пунктов ровно в одну строку без нижней границы */
 .option-grid.grid-3 .option {
   flex: 1 1 33.333%;
@@ -290,7 +306,7 @@ body {
   border-right: none;
 }
 
-/* Размещение 4 пунктов (шаблоны TITLE, FIELD, BLOCK, block) сеткой 2x2 */
+/* Размещение 4 пунктов сеткой 2x2 */
 .option-grid.grid-2x2 .option {
   flex: 1 1 50%;
 }
@@ -528,5 +544,5 @@ body {
 body[data-view-mode="read"] #bottom-bar,
 body[data-view-mode="paste"] #bottom-bar,
 body.kb-open #bottom-bar {
-  display: none !important;
+	display: none !important;
 }
