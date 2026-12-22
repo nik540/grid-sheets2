@@ -15,12 +15,48 @@ window.SheetModules.actions = (() => {
     // Всегда обращаемся к актуальному состоянию в SheetStore (единый источник правды)
     const getState = () => SheetStore.getState();
 
-    dom.titleEl.textContent = getState().title;
+    // Единая синхронизация отображаемого имени таблицы (кнопка в top-bar, вкладка браузера, поле в модальном окне)
+    function syncTitleUI(titleText) {
+      const cleanTitle = (titleText || getState().title || 'Новая таблица').trim() || 'Новая таблица';
+      if (dom.btnTopDocs) {
+        dom.btnTopDocs.textContent = cleanTitle;
+        dom.btnTopDocs.title = cleanTitle;
+      }
+      if (dom.modalTitleInput && document.activeElement !== dom.modalTitleInput) {
+        dom.modalTitleInput.value = cleanTitle;
+      }
+      document.title = cleanTitle;
+    }
+
+    // Обновление доступности кнопок Undo / Redo в верхней панели
+    function syncHistoryUI() {
+      if (dom.btnUndo) {
+        const canUndo = SheetStore.canUndo();
+        dom.btnUndo.disabled = !canUndo;
+        dom.btnUndo.classList.toggle('disabled', !canUndo);
+      }
+      if (dom.btnRedo) {
+        const canRedo = SheetStore.canRedo();
+        dom.btnRedo.disabled = !canRedo;
+        dom.btnRedo.classList.toggle('disabled', !canRedo);
+      }
+    }
+
+    syncTitleUI(getState().title);
 
     const setStatus = msg => { dom.statusEl.textContent = msg; };
-    const triggerSave = () => SheetStore.save(dom.titleEl.textContent, setStatus);
-    const triggerSaveNow = () => SheetStore.saveNow(dom.titleEl.textContent, setStatus);
-    const recordHistory = () => SheetStore.pushHistory(dom.titleEl.textContent, activeIndex, activeCol);
+    const triggerSave = () => {
+      syncHistoryUI();
+      SheetStore.save(getState().title, setStatus);
+    };
+    const triggerSaveNow = () => {
+      syncHistoryUI();
+      SheetStore.saveNow(getState().title, setStatus);
+    };
+    const recordHistory = () => {
+      SheetStore.pushHistory(getState().title, activeIndex, activeCol);
+      syncHistoryUI();
+    };
 
     function setActive(index, col = null) {
       activeIndex = index;
@@ -33,20 +69,21 @@ window.SheetModules.actions = (() => {
 
     function syncPermissionsUI() {
       const canStruct = ModModes ? ModModes.canModifyStructure() : true;
-      const canTitle = ModModes ? ModModes.canEditTitle() : true;
-
-      dom.titleEl.contentEditable = canTitle ? 'true' : 'false';
       dom.btnDel.classList.toggle('disabled', !canStruct);
       if (dom.modeBadge && ModModes) dom.modeBadge.textContent = ModModes.getBadge();
+      syncHistoryUI();
     }
 
     function refresh() {
-      if (document.activeElement) document.activeElement.blur();
+      if (document.activeElement && document.activeElement !== dom.modalTitleInput) {
+        document.activeElement.blur();
+      }
       const state = getState();
       if (activeIndex !== null && !state.rows[activeIndex]) {
         activeIndex = null;
         activeCol = null;
       }
+      syncTitleUI(state.title);
       syncPermissionsUI();
       ModRenderer.renderGrid(dom.grid, state.rows, activeIndex, {
         onSelect: setActive,
@@ -58,14 +95,17 @@ window.SheetModules.actions = (() => {
       window.SheetModules.rowLock?.syncButtonUI?.();
     }
 
-    // Синхронизация при переключении вкладки свайпом в multi-view-mod.js
+    // Синхронизация при переключении вкладки свайпом в multi-view-mod.js или Undo/Redo
     SheetStore.subscribe((newState, reason) => {
       if (reason === 'switch') {
         activeIndex = null;
         activeCol = null;
-        dom.titleEl.textContent = newState.title;
+        syncTitleUI(newState.title);
         syncPermissionsUI();
         window.SheetModules.rowLock?.syncButtonUI?.();
+      } else if (reason === 'load' || reason === 'undo' || reason === 'redo') {
+        syncTitleUI(newState.title);
+        syncHistoryUI();
       }
     });
 
@@ -80,7 +120,7 @@ window.SheetModules.actions = (() => {
       state.rows = newData.rows;
       activeIndex = null;
       activeCol = null;
-      dom.titleEl.textContent = state.title;
+      syncTitleUI(state.title);
       refresh();
       triggerSave();
     }
@@ -88,6 +128,14 @@ window.SheetModules.actions = (() => {
     return {
       getContext: () => ({ rows: getState().rows, activeIndex, activeCol }),
       setActive,
+      setTitle(newTitle, saveImmediately = false) {
+        const state = getState();
+        const clean = (newTitle || '').trim() || 'Новая таблица';
+        state.title = clean;
+        syncTitleUI(clean);
+        if (saveImmediately) triggerSaveNow();
+        else triggerSave();
+      },
       refresh,
       save: triggerSave,
       saveNow: triggerSaveNow,
@@ -133,49 +181,44 @@ window.SheetModules.actions = (() => {
       },
 
       undo() {
-        const res = SheetStore.undo(dom.titleEl.textContent, activeIndex, activeCol);
+        const res = SheetStore.undo(getState().title, activeIndex, activeCol);
         if (!res) return;
         activeIndex = res.activeIndex;
         activeCol = res.activeCol;
-        dom.titleEl.textContent = getState().title;
+        syncTitleUI(getState().title);
         refresh();
         triggerSave();
       },
 
       redo() {
-        const res = SheetStore.redo(dom.titleEl.textContent, activeIndex, activeCol);
+        const res = SheetStore.redo(getState().title, activeIndex, activeCol);
         if (!res) return;
         activeIndex = res.activeIndex;
         activeCol = res.activeCol;
-        dom.titleEl.textContent = getState().title;
-        refresh();
-        triggerSave();
-      },
-
-      syncFromServer() {
-        ModExporter.syncFromServer(serverState => {
-          dom.titleEl.textContent = serverState.title;
-          refresh();
-        }, setStatus);
-      },
-
-      importFile(file) {
-        ModExporter.importFile(file, applyImportedData, setStatus);
-      },
-
-      exportJson() {
-        ModExporter.exportJson(getState(), dom.titleEl.textContent);
-      },
-
-      exportStaticHtml() {
-        ModExporter.exportStaticHtml();
-      },
-
-      exportXlsx() {
-        ModExporter.exportXlsx();
-      }
-    };
-  }
-
-  return { createController };
+        syncTitleUI(getState
+().title);
+refresh();
+triggerSave();
+},
+syncFromServer() {
+ModExporter.syncFromServer(serverState => {
+syncTitleUI(serverState.title);
+refresh();
+}, setStatus);
+},
+importFile(file) {
+ModExporter.importFile(file, applyImportedData, setStatus);
+},
+exportJson() {
+ModExporter.exportJson(getState(), getState().title);
+},
+exportStaticHtml() {
+ModExporter.exportStaticHtml();
+},
+exportXlsx() {
+ModExporter.exportXlsx();
+}
+};
+}
+return { createController };
 })();

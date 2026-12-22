@@ -66,7 +66,7 @@ window.SheetModules.multiView = (() => {
     if (!columns.has(docId) || activeId === docId) return;
 
     const grid = document.getElementById('grid');
-    const titleEl = document.getElementById('doc-title');
+    const topDocsBtn = document.getElementById('btn-top-docs');
     const statusEl = document.getElementById('save-status');
     const setStatus = msg => { if (statusEl) statusEl.textContent = msg; };
     if (!grid) return;
@@ -75,7 +75,7 @@ window.SheetModules.multiView = (() => {
     if (activeId && columns.has(activeId)) {
       const prev = columns.get(activeId);
       prev.scrollPos = prev.el.scrollTop;
-      prev.title = titleEl?.textContent.trim() || prev.title;
+      prev.title = SheetStore.getState().title || prev.title;
       prev.rows = SheetStore.getState().rows;
 
       const rowsEls = Array.from(grid.querySelectorAll('.row-group'));
@@ -97,7 +97,10 @@ window.SheetModules.multiView = (() => {
     SheetStore.setCurrentDocId(docId);
     SheetStore.setState({ title: next.title, rows: next.rows });
 
-    if (titleEl) titleEl.textContent = next.title;
+    if (topDocsBtn) {
+      topDocsBtn.textContent = next.title;
+      topDocsBtn.title = next.title;
+    }
 
     // 4. Синхронный рендер живой сетки с сохранением фокуса строки
     if (window.SheetModules.renderer) {
@@ -113,7 +116,7 @@ window.SheetModules.multiView = (() => {
         onSelect: idx => selectRow(idx),
         onBeforeChange: () => SheetStore.pushHistory(next.title, next.activeIndex, null),
         onChange: () => {
-          if (titleEl) next.title = titleEl.textContent.trim() || next.title;
+          next.title = SheetStore.getState().title || next.title;
           SheetStore.save(next.title, setStatus);
         },
         onNotify: setStatus
@@ -186,9 +189,9 @@ window.SheetModules.multiView = (() => {
     columns.set(firstId, firstCol);
     activeId = firstId;
 
-    // Синхронизируем актуальную колонку при загрузке данных с сервера или Undo/Redo
+    // Синхронизируем актуальную колонку при загрузке данных с сервера, переименовании или Undo/Redo
     SheetStore.subscribe((newState, reason) => {
-      if (reason === 'load' || reason === 'undo' || reason === 'redo') {
+      if (reason === 'load' || reason === 'undo' || reason === 'redo' || reason === 'update') {
         const currentCol = columns.get(activeId);
         if (currentCol) {
           currentCol.title = newState.title;
@@ -298,9 +301,6 @@ window.SheetModules.multiView = (() => {
       if (!m) return;
 
       const docId = m[1];
-      const title = item.querySelector('.doc-name')?.textContent.replace(/^●\s*/, '') || docId;
-const isOpened = columns.has(docId);
-const delBtn = item.querySelector('.doc-del-btn');
 if (isOpened && columns.size > 1) {
 const closeBtn = document.createElement('button');
 closeBtn.type = 'button';

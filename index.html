@@ -178,8 +178,9 @@
 <body spellcheck="false">
   
   <div class="top-bar" id="top-bar">
-    <div id="doc-title" contenteditable="true" spellcheck="false">Новая таблица</div>
-    <button type="button" id="btn-top-docs" class="top-mode-btn">Таблицы</button>
+    <button type="button" id="btn-undo" class="top-mode-btn top-history-btn" title="Отменить">↩</button>
+    <button type="button" id="btn-redo" class="top-mode-btn top-history-btn" title="Вернуть">↪</button>
+    <button type="button" id="btn-top-docs" class="top-mode-btn">Новая таблица</button>
     <button type="button" id="btn-top-mode" class="top-mode-btn"></button>
     <div class="status-group"><span id="save-status">Готово</span></div>
   </div>
@@ -287,11 +288,6 @@
     </div>
     
     <div id="module-sections"></div>
-    
-    <div class="menu-section history-row" id="history-section">
-      <div class="option undo-option" id="btn-undo">↩ Отменить</div>
-      <div class="option undo-option" id="btn-redo">↪ Вернуть</div>
-    </div>
   </div>
   
   <!-- Модальное окно управления таблицами и сохранёнными копиями -->
@@ -301,11 +297,18 @@
       <span>Мои таблицы (папка sheets/)</span>
       <button type="button" class="docs-close-btn" id="btn-docs-close">✕</button>
     </div>
+    <div class="docs-rename-bar">
+      <label class="docs-rename-label" for="modal-doc-title">Название текущей таблицы:</label>
+      <input type="text" id="modal-doc-title" class="docs-rename-input" spellcheck="false" placeholder="Введите название...">
+    </div>
     <div class="docs-actions-bar">
       <button type="button" class="btn add-btn" id="btn-doc-create" style="padding: 10px; font-size: 14px;">+ Создать новую таблицу</button>
     </div>
     <div id="docs-list" class="docs-scroll-box"></div>
     
+    
+    
+
     <div id="docs-file-bar" class="docs-file-bar">
       <div class="option-grid">
         <div class="option" id="btn-save">💾 Сохранить</div>

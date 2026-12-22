@@ -16,7 +16,6 @@ window.SheetModules.menu = (() => {
       convertSection: document.getElementById('convert-section'),
       convertList: document.getElementById('convert-list'),
       moduleSections: document.getElementById('module-sections'),
-      historySection: document.getElementById('history-section'),
       btnUndo: document.getElementById('btn-undo'),
       btnRedo: document.getElementById('btn-redo'),
       btnSave: document.getElementById('btn-save'),
@@ -137,8 +136,12 @@ window.SheetModules.menu = (() => {
       });
     }
 
-    dom.btnUndo.addEventListener('click', () => { appApi.undo(); close(); });
-    dom.btnRedo.addEventListener('click', () => { appApi.redo(); close(); });
+    if (dom.btnUndo) {
+      dom.btnUndo.addEventListener('click', () => appApi.undo());
+    }
+    if (dom.btnRedo) {
+      dom.btnRedo.addEventListener('click', () => appApi.redo());
+    }
     dom.overlay.addEventListener('click', close);
   }
 
@@ -174,11 +177,6 @@ window.SheetModules.menu = (() => {
     dom.moduleSections.innerHTML = '';
     if (ModThemes) ModThemes.renderMenu(dom.moduleSections, close, appApi);
     if (ModModes) ModModes.renderMenu(dom.moduleSections, close, appApi);
-
-    const isReadOnly = ModModes && ModModes.getMode() === 'read';
-    dom.historySection.style.display = isReadOnly ? 'none' : 'flex';
-    dom.btnUndo.classList.toggle('disabled', !SheetStore.canUndo());
-    dom.btnRedo.classList.toggle('disabled', !SheetStore.canRedo());
 
     dom.overlay.style.display = 'block';
     dom.tplMenu.style.display = 'block';
