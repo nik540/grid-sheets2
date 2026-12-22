@@ -10,6 +10,8 @@
   <style id="template-styles">
     .header .col-full,
     .field-row .col-full,
+    .field-0-row .col-full,
+    .field-00-row .col-full,
     .code-row .col-full {
       grid-column: 1 / 3;
       background-color: rgba(94, 83, 115, 1);
@@ -18,12 +20,30 @@
       font-size: 16px;
       border-top: 1px dashed #ece89d;
       border-right: none;
+      border-bottom: none;
       text-align: center;
     }
 
     /* Шаблон FIELD аналогичен TITLE, но с выравниванием текста по левому краю */
     .field-row .col-full {
       text-align: start;
+    }
+
+    /* Шаблоны FIELD__0 и FIELD__00 — аналоги FIELD без верхней границы и без жирности шрифта */
+    .field-0-row .col-full {
+      text-align: start;
+      padding: 2px 4px 4px 4px;
+      border-top: none;
+      color: #4AF6BB;
+      font-weight: 400;
+    }
+
+    .field-00-row .col-full {
+      text-align: start;
+      padding: 2px 4px 4px 4px;
+      border-top: none;
+      color: #ffffff;
+      font-weight: 400;
     }
 
     /* Шаблон CODE аналогичен FIELD, но с цветом текста #ece89d */
@@ -33,9 +53,11 @@
       font-style: italic;
     }
 
-    /* Удерживает естественную высоту пустых строк TITLE, FIELD и CODE в режимах Чтение и Вставка */
+    /* Удерживает естественную высоту пустых строк TITLE, FIELD, FIELD__0, FIELD__00 и CODE в режимах Чтение и Вставка */
     .header .col-full:empty::before,
     .field-row .col-full:empty::before,
+    .field-0-row .col-full:empty::before,
+    .field-00-row .col-full:empty::before,
     .code-row .col-full:empty::before {
       content: "\00a0";
     }
@@ -176,6 +198,18 @@
     </div>
   </template>
 
+  <template data-tpl="field-0" data-name="FIELD__0">
+    <div class="row-group field-0-row">
+      <div class="cell col-full" data-col="0" contenteditable="true" spellcheck="false"></div>
+    </div>
+  </template>
+
+  <template data-tpl="field-00" data-name="FIELD__00">
+    <div class="row-group field-00-row">
+      <div class="cell col-full" data-col="0" contenteditable="true" spellcheck="false"></div>
+    </div>
+  </template>
+
   <template data-tpl="code" data-name="CODE">
     <div class="row-group code-row">
       <div class="cell col-full" data-col="0" contenteditable="true" spellcheck="false"></div>
@@ -281,6 +315,10 @@
       <input type="file" id="file-import-input" accept=".xlsx,.json" style="display: none;">
     </div>
     
+    <!-- Лента резервных копий строго внутри модального окна -->
+    <div id="backups-list" class="docs-scroll-box"></div>
+  </div>
+  
     <!-- Лента резервных копий строго внутри модального окна -->
     <div id="backups-list" class="docs-scroll-box"></div>
   </div>

@@ -3,7 +3,7 @@ window.SheetModules = window.SheetModules || {};
 window.SheetModules.importParsers = (() => {
   // Вспомогательная сборка объекта строки с поддержкой одноколоночных и двухколоночных шаблонов
   const row = (tpl, c0, c1 = '', targetCol = undefined) => {
-    const isSingleCol = tpl === 'header' || tpl === 'field' || tpl === 'code';
+    const isSingleCol = tpl === 'header' || tpl === 'field' || tpl === 'field-0' || tpl === 'field-00' || tpl === 'code';
     if (isSingleCol) {
       return { id: SheetStore.uid(), tpl, cols: [c0], locked: false, lockedCols: {} };
     }
@@ -36,12 +36,18 @@ window.SheetModules.importParsers = (() => {
     if (!els.length) throw new Error('В HTML нет таблицы');
 
     const rows = Array.from(els).map(el => {
-      // 1. Одноколоночные шаблоны (TITLE, FIELD, CODE)
+      // 1. Одноколоночные шаблоны (TITLE, FIELD, FIELD__0, FIELD__00, CODE)
       if (el.classList.contains('header')) {
         return row('header', el.querySelector('.col-full')?.textContent.trim() || '');
       }
       if (el.classList.contains('field-row')) {
         return row('field', el.querySelector('.col-full')?.textContent.trim() || '');
+      }
+      if (el.classList.contains('field-0-row')) {
+        return row('field-0', el.querySelector('.col-full')?.textContent.trim() || '');
+      }
+      if (el.classList.contains('field-00-row')) {
+        return row('field-00', el.querySelector('.col-full')?.textContent.trim() || '');
       }
       if (el.classList.contains('code-row')) {
         return row('code', el.querySelector('.col-full')?.textContent.trim() || '');

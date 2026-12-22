@@ -19,7 +19,7 @@ function cleanCellText(val) {
     .replace(/&#39;/gi, "'")
     .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
     .trim();
-
+  
   return str
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -28,14 +28,14 @@ function cleanCellText(val) {
 
 // Генерация бинарного буфера Excel (.xlsx) с sharedStrings.xml для Google Таблиц
 function buildXlsxBuffer(dataFile) {
-  const rawData = fs.existsSync(dataFile)
-    ? JSON.parse(fs.readFileSync(dataFile, 'utf8'))
-    : { title: 'Таблица', rows: [] };
-
+  const rawData = fs.existsSync(dataFile) ?
+    JSON.parse(fs.readFileSync(dataFile, 'utf8')) :
+    { title: 'Таблица', rows: [] };
+  
   const sharedStrings = [];
   const stringMap = new Map();
   let totalStringRefs = 0;
-
+  
   function addSharedString(val) {
     const clean = cleanCellText(val);
     totalStringRefs++;
@@ -47,11 +47,11 @@ function buildXlsxBuffer(dataFile) {
     stringMap.set(clean, idx);
     return idx;
   }
-
+  
   const sheetRowsXml = [];
   const mergeCellsXml = [];
   let rowNum = 1;
-
+  
   // Строка 1: Название таблицы (объединение A1:B1)
   const titleIdx = addSharedString(rawData.title || 'Таблица');
   sheetRowsXml.push(
@@ -62,17 +62,17 @@ function buildXlsxBuffer(dataFile) {
   );
   mergeCellsXml.push(`<mergeCell ref="A${rowNum}:B${rowNum}"/>`);
   rowNum++;
-
+  
   // Одноколоночные шаблоны на всю ширину сетки
-  const FULL_WIDTH_TPLS = new Set(['header', 'field', 'code']);
-
+  const FULL_WIDTH_TPLS = new Set(['header', 'field', 'field-0', 'field-00', 'code']);
+  
   // Строки данных
   (rawData.rows || []).forEach(row => {
     const isFullRow = FULL_WIDTH_TPLS.has(row.tpl);
     const idx0 = addSharedString(row.cols ? row.cols[0] : '');
-
+    
     if (isFullRow) {
-      // Стиль s="2" — центрирование (TITLE), стиль s="4" — по левому краю (FIELD, CODE)
+      // Стиль s="2" — центрирование (TITLE), стиль s="4" — по левому краю (FIELD, FIELD__0, FIELD__00, CODE)
       const styleId = row.tpl === 'header' ? 2 : 4;
       sheetRowsXml.push(
         `<row r="${rowNum}" ht="22" customHeight="1">` +
@@ -92,18 +92,18 @@ function buildXlsxBuffer(dataFile) {
     }
     rowNum++;
   });
-
-  const mergesBlock = mergeCellsXml.length
-    ? `<mergeCells count="${mergeCellsXml.length}">${mergeCellsXml.join('')}</mergeCells>`
-    : '';
-
+  
+  const mergesBlock = mergeCellsXml.length ?
+    `<mergeCells count="${mergeCellsXml.length}">${mergeCellsXml.join('')}</mergeCells>` :
+    '';
+  
   // Полные стандартные пространства имён ECMA-376 / OpenXML
   const NS_BASE = 'http://' + 'schemas.openxmlformats.org';
   const URI_TYPES = `${NS_BASE}/package/2006/content-types`;
   const URI_RELS = `${NS_BASE}/package/2006/relationships`;
   const URI_DOC = `${NS_BASE}/officeDocument/2006/relationships`;
   const URI_MAIN = `${NS_BASE}/spreadsheetml/2006/main`;
-
+  
   const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="${URI_TYPES}">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -113,33 +113,33 @@ function buildXlsxBuffer(dataFile) {
   <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
   <Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>
 </Types>`;
-
+  
   const relsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="${URI_RELS}">
   <Relationship Id="rId1" Type="${URI_DOC}/officeDocument" Target="xl/workbook.xml"/>
 </Relationships>`;
-
+  
   const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="${URI_MAIN}" xmlns:r="${URI_DOC}">
   <sheets>
     <sheet name="Таблица" sheetId="1" r:id="rId1"/>
   </sheets>
 </workbook>`;
-
+  
   const workbookRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="${URI_RELS}">
   <Relationship Id="rId1" Type="${URI_DOC}/worksheet" Target="worksheets/sheet1.xml"/>
   <Relationship Id="rId2" Type="${URI_DOC}/styles" Target="styles.xml"/>
   <Relationship Id="rId3" Type="${URI_DOC}/sharedStrings" Target="sharedStrings.xml"/>
 </Relationships>`;
-
+  
   const sharedItemsXml = sharedStrings
     .map(str => `<si><t xml:space="preserve">${str}</t></si>`)
     .join('');
-
+  
   const sharedStringsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <sst xmlns="${URI_MAIN}" count="${totalStringRefs}" uniqueCount="${sharedStrings.length}">${sharedItemsXml}</sst>`;
-
+  
   const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="${URI_MAIN}">
   <fonts count="3">
@@ -170,7 +170,7 @@ function buildXlsxBuffer(dataFile) {
     <xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
   </cellXfs>
 </styleSheet>`;
-
+  
   const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="${URI_MAIN}">
   <cols>
@@ -180,7 +180,7 @@ function buildXlsxBuffer(dataFile) {
   <sheetData>${sheetRowsXml.join('')}</sheetData>
   ${mergesBlock}
 </worksheet>`;
-
+  
   return createZipBuffer([
     { name: '[Content_Types].xml', data: contentTypesXml },
     { name: '_rels/.rels', data: relsXml },
