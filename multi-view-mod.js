@@ -53,6 +53,7 @@ window.SheetModules.multiView = (() => {
         font-size: 13px;
         border-radius: 6px;
         cursor: pointer;
+        flex-shrink: 0;
       }
       .mv-close-btn {
         background: rgba(255, 80, 80, 0.18);
@@ -283,7 +284,7 @@ window.SheetModules.multiView = (() => {
     if (!col || columns.size <= 1) return;
 
     const remainingIds = Array.from(columns.keys()).filter(id => id !== docId);
-    const nextId = remainingIds[0];
+    const nextId = remainingIds.at(0);
 
     if (activeId === docId && nextId) {
       switchColumn(nextId);
@@ -304,8 +305,31 @@ window.SheetModules.multiView = (() => {
   // Отрисовка кнопок «◫ Рядом» и «✕» в окне списка таблиц
   function renderDocsButtons() {
     const list = document.getElementById('docs-list');
-    if (!list) return;
-
+if (isOpened && columns.size > 1) {
+const closeBtn = document.createElement('button');
+closeBtn.type = 'button';
+closeBtn.className = 'doc-restore-btn mv-tab-btn mv-close-btn';
+closeBtn.title = 'Закрыть вкладку';
+closeBtn.textContent = '✕';
+closeBtn.onclick = e => {
+e.stopPropagation();
+closeColumn(docId);
+};
+if (delBtn) item.insertBefore(closeBtn, delBtn);
+else item.appendChild(closeBtn);
+} else if (!isOpened) {
+const openBtn = document.createElement('button');
+openBtn.type = 'button';
+openBtn.className = 'doc-restore-btn mv-tab-btn';
+openBtn.textContent = '◫ Рядом';
+openBtn.onclick = e => {
+e.stopPropagation();
+const overlay = document.getElementById('docs-overlay');
+const modal = document.getElementById('docs-modal');
+if (overlay) overlay.style.display = 'none';
+if (modal) modal.style.display = 'none';
+openColumn(docId, title);
+};
 if (delBtn) item.insertBefore(openBtn, delBtn);
 else item.appendChild(openBtn);
 }
@@ -322,5 +346,5 @@ injectStyles();
 initLayout();
 hookDocsList();
 });
-return { openColumn, closeColumn };
+return { openColumn, closeColumn, renderDocsButtons };
 })();

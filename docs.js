@@ -131,6 +131,8 @@ window.SheetModules.docs = (() => {
           const isCurrent = doc.id === currentId;
           const row = document.createElement('div');
           row.className = 'doc-item' + (isCurrent ? ' active-doc' : '');
+          row.dataset.docId = doc.id;
+          row.dataset.docTitle = doc.title;
 
           const info = document.createElement('div');
           info.className = 'doc-info';
@@ -177,6 +179,11 @@ window.SheetModules.docs = (() => {
 
           docsListEl.appendChild(row);
         });
+
+        // Синхронизируем кнопки «◫ Рядом» из модуля multiView
+        if (window.SheetModules.multiView && window.SheetModules.multiView.renderDocsButtons) {
+          window.SheetModules.multiView.renderDocsButtons();
+        }
       }
     } catch (e) {
       docsListEl.innerHTML = '<div class="doc-empty">Ошибка загрузки списка</div>';
