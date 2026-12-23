@@ -1,5 +1,6 @@
 window.SheetModules = window.SheetModules || {};
 
+// Ядро горизонтального мульти-просмотра таблиц с плавным свайпом
 window.SheetModules.multiView = (() => {
   const columns = new Map();
   let activeId = null;
@@ -73,7 +74,7 @@ window.SheetModules.multiView = (() => {
     const setStatus = msg => { if (statusEl) statusEl.textContent = msg; };
     if (!grid) return;
 
-    // 1. Сохраняем состояние и зеркало покидаемой таблицы
+    // 1. Сохраняем состояние и статичное зеркало покидаемой таблицы
     if (activeId && columns.has(activeId)) {
       const prev = columns.get(activeId);
       prev.scrollPos = prev.el.scrollTop;
@@ -95,7 +96,7 @@ window.SheetModules.multiView = (() => {
     next.mirrorEl.style.display = 'none';
     next.el.appendChild(grid);
 
-    // 3. Обновляем SheetStore и уведомляем остальные модули
+    // 3. Обновляем SheetStore и заголовок в верхней панели
     SheetStore.setCurrentDocId(docId);
     SheetStore.setState({ title: next.title, rows: next.rows });
 
@@ -111,9 +112,7 @@ window.SheetModules.multiView = (() => {
         grid.querySelectorAll('.row-group').forEach((g, i) => {
           g.classList.toggle('active', i === idx);
         });
-        if (window.SheetModules.rowLock && window.SheetModules.rowLock.syncButtonUI) {
-          window.SheetModules.rowLock.syncButtonUI();
-        }
+        window.SheetModules.rowLock?.syncButtonUI?.();
       };
 
       window.SheetModules.renderer.renderGrid(grid, next.rows, next.activeIndex, {
@@ -128,12 +127,8 @@ window.SheetModules.multiView = (() => {
     }
 
     next.el.scrollTop = next.scrollPos || 0;
-    if (window.SheetModules.collapse && window.SheetModules.collapse.syncGrid) {
-      window.SheetModules.collapse.syncGrid();
-    }
-    if (window.SheetModules.rowLock && window.SheetModules.rowLock.syncButtonUI) {
-      window.SheetModules.rowLock.syncButtonUI();
-    }
+    window.SheetModules.collapse?.syncGrid?.();
+    window.SheetModules.rowLock?.syncButtonUI?.();
   }
 
   function createContainerEl(docId) {
@@ -185,7 +180,7 @@ window.SheetModules.multiView = (() => {
     firstContainer.appendChild(grid);
     main.appendChild(firstContainer);
 
-    const firstCol = {
+    columns.set(firstId, {
       id: firstId,
       title: state.title || firstId,
       rows: state.rows,
@@ -193,11 +188,10 @@ window.SheetModules.multiView = (() => {
       mirrorEl,
       scrollPos: 0,
       activeIndex: null
-    };
-    columns.set(firstId, firstCol);
+    });
     activeId = firstId;
 
-    // Синхронизируем актуальную колонку при загрузке данных с сервера, переименовании или Undo/Redo
+    // Синхронизируем активную колонку при загрузке, переименовании или Undo/Redo
     SheetStore.subscribe((newState, reason) => {
       if (reason === 'load' || reason === 'undo' || reason === 'redo' || reason === 'update') {
         const currentCol = columns.get(activeId);
@@ -228,9 +222,7 @@ window.SheetModules.multiView = (() => {
       main.style.height = `${Math.max(120, curH - topH - bot)}px`;
     };
 
-    if (window.visualViewport) {
-      window.visualViewport.addEventListener('resize', syncHeight);
-    }
+    window.visualViewport?.addEventListener('resize', syncHeight);
     window.addEventListener('resize', syncHeight);
 
     new MutationObserver(syncHeight).observe(document.body, {
@@ -255,7 +247,7 @@ window.SheetModules.multiView = (() => {
         ? await res.json()
         : JSON.parse(localStorage.getItem('grid_sheet_cache_' + docId) || 'null');
 
-      const rows = (data && Array.isArray(data.rows)) ? data.rows : new Array();
+      const rows = (data && Array.isArray(data.rows)) ? data.rows : [];
       rows.forEach(r => {
         if (!r.id) r.id = SheetStore.uid();
         if (!r.lockedCols) r.lockedCols = {};
@@ -284,7 +276,7 @@ window.SheetModules.multiView = (() => {
     if (!col || columns.size <= 1) return;
 
     const remainingIds = Array.from(columns.keys()).filter(id => id !== docId);
-    const nextId = remainingIds.at(0);
+    const nextId = remainingIds[0];
 
     if (activeId === docId && nextId) {
       switchColumn(nextId);
@@ -299,30 +291,19 @@ window.SheetModules.multiView = (() => {
 
     col.el.remove();
     columns.delete(docId);
-    renderDocsButtons();
+    window.SheetModules.multiViewTabs?.renderDocsButtons?.();
   }
 
-  // Создание кнопки «◫ Рядом» из шаблона #tpl-doc-side-btn в index.html
-  function createSideOpenButton() {
--modal');
-if (overlay) overlay.style.display = 'none';
-if (modal) modal.style.display = 'none';
-openColumn(docId, title);
-};
-if (delBtn) item.insertBefore(openBtn, delBtn);
-else item.appendChild(openBtn);
-}
-});
-}
-function hookDocsList() {
-const list = document.getElementById('docs-list');
-if (!list) return;
-new MutationObserver(() => renderDocsButtons()).observe(list, { childList: true });
-renderDocsButtons();
-}
-document.addEventListener('DOMContentLoaded', () => {
-injectStyles();
-initLayout();
-hookDocsList();
-});
-return { openColumn, closeColumn, renderDocsButtons };
+  document.addEventListener('DOMContentLoaded', () => {
+    injectStyles();
+    initLayout();
+  });
+
+  return {
+    openColumn,
+    closeColumn,
+    hasColumn: docId => columns.has(docId),
+    getColumnCount: () => columns.size,
+    renderDocsButtons: () => window.SheetModules.multiViewTabs?.renderDocsButtons?.()
+  };
+})();
