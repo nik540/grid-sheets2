@@ -4,12 +4,18 @@ const path = require('path');
 function buildStaticHtml(rootDir, dataFile, themeId) {
   const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
   const styleCss = fs.readFileSync(path.join(rootDir, 'style.css'), 'utf8');
+  const templatesCssPath = path.join(rootDir, 'templates.css');
   const rawData = fs.existsSync(dataFile)
     ? JSON.parse(fs.readFileSync(dataFile, 'utf8'))
     : { title: 'Таблица', rows: [] };
 
-  const tplStyleMatch = indexHtml.match(/<style id="template-styles">([\s\S]*?)<\/style>/i);
-  const tplStyles = tplStyleMatch ? tplStyleMatch[1] : '';
+  let tplStyles = '';
+  if (fs.existsSync(templatesCssPath)) {
+    tplStyles = fs.readFileSync(templatesCssPath, 'utf8');
+  } else {
+    const tplStyleMatch = indexHtml.match(/<style id="template-styles">([\s\S]*?)<\/style>/i);
+    tplStyles = tplStyleMatch ? tplStyleMatch[1] : '';
+  }
 
   const templates = {};
   const tplRegex = /<template[^>]*data-tpl="([^"]+)"[^>]*>([\s\S]*?)<\/template>/gi;

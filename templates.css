@@ -1,0 +1,165 @@
+/* Стили строковых шаблонов (TITLE, FIELD, FIELD__0, FIELD__00, CODE, BLOCK, block, cell__0, cell__00) */
+.header .col-full,
+.field-row .col-full,
+.field-0-row .col-full,
+.field-00-row .col-full,
+.code-row .col-full {
+  grid-column: 1 / 3;
+  background-color: rgba(94, 83, 115, 1);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 16px;
+  border-top: 1px dashed #ece89d;
+  border-right: none;
+  border-bottom: none;
+  text-align: center;
+}
+
+/* Шаблон FIELD аналогичен TITLE, но с выравниванием текста по левому краю */
+.field-row .col-full {
+  text-align: start;
+}
+
+/* Шаблоны FIELD__0 и FIELD__00 — аналоги FIELD без верхней границы и без жирности шрифта */
+.field-0-row .col-full {
+  text-align: start;
+  padding: 2px 4px 4px 4px;
+  border-top: none;
+  color: #4AF6BB;
+  font-weight: 400;
+}
+
+.field-00-row .col-full {
+  text-align: start;
+  padding: 2px 4px 4px 4px;
+  border-top: none;
+  color: #ffffff;
+  font-weight: 400;
+}
+
+/* Шаблон CODE аналогичен FIELD, но с цветом текста #ece89d */
+.code-row .col-full {
+  text-align: start;
+  color: #ece89d;
+  font-style: italic;
+}
+
+/* Удерживает естественную высоту пустых строк TITLE, FIELD, FIELD__0, FIELD__00 и CODE в режимах Чтение и Вставка */
+.header .col-full:empty::before,
+.field-row .col-full:empty::before,
+.field-0-row .col-full:empty::before,
+.field-00-row .col-full:empty::before,
+.code-row .col-full:empty::before {
+  content: "\00a0";
+}
+
+.darkblock {
+  grid-column: 1 / 3;
+  background-color: rgba(94, 83, 115, 1);
+  border-top: 1px dashed #ece89d;
+  display: grid;
+  grid-template: 1fr / minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.darkblock .element {
+  padding: 4px 4px 4px 4px;
+  display: grid;
+  justify-items: start;
+  align-items: center;
+  border-left: 1px dashed #ece89d;
+  border-right: none;
+  border-bottom: none;
+}
+
+.darkblock .element:first-child {
+  border-left: none;
+  justify-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.darkblock .content {
+  color: #4AF6BB;
+  font-weight: 700;
+  display: inline-block;
+  max-width: 100%;
+}
+
+.darkblock .content__1 {
+  color: #ffffff;
+  font-weight: 500;
+  display: inline-block;
+  max-width: 100%;
+}
+
+.darkblock-flat {
+  border-top: none;
+}
+
+.darkblock-flat .element {
+  padding: 4px 4px 4px 4px;
+}
+
+.darkblock-flat .content {
+  color: #4AF6BB;
+  font-weight: 500;
+}
+
+.darkblock-flat .content__1 {
+  color: #ffffff;
+  font-weight: 500;
+}
+
+/* Подстрочные ячейки cell__0 и cell__00:
+   без горизонтальных рамок, с вертикальным разделителем и вставкой только в одну колонку с фокусом */
+.cell-0-row,
+.cell-00-row {
+  grid-column: 1 / 3;
+  background-color: rgba(94, 83, 115, 1);
+  border-top: none;
+  border-bottom: none;
+  display: grid;
+  grid-template: 1fr / minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.cell-0-row .element,
+.cell-00-row .element {
+  padding: 2px 4px 4px 4px;
+  display: grid;
+  justify-items: start;
+  align-items: center;
+  border-top: none;
+  border-bottom: none;
+  border-right: none;
+  border-left: 1px dashed #ece89d;
+}
+
+.cell-0-row .element:first-child,
+.cell-00-row .element:first-child {
+  border-left: none;
+}
+
+/* Пустая неактивная половина строки для сохранения двухколоночной сетки без подсветки выделения */
+.cell-0-row .cell-placeholder,
+.cell-00-row .cell-placeholder {
+  pointer-events: none;
+  user-select: none;
+}
+
+.row-group.active .cell.cell-placeholder {
+  box-shadow: none;
+}
+
+.cell-0-row .sub-el {
+  display: inline-block;
+  max-width: 100%;
+  color: #4AF6BB;
+  font-weight: 500;
+}
+
+.cell-00-row .sub-el {
+  display: inline-block;
+  max-width: 100%;
+  color: #ffffff;
+  font-weight: 500;
+}
