@@ -1,14 +1,15 @@
 window.SheetModules = window.SheetModules || {};
 
 window.SheetModules.multiView = (() => {
-  const columns = new Map(); // docId -> { id, title, rows, el, mirrorEl, scrollPos, activeIndex }
+  const columns = new Map();
   let activeId = null;
   let isProgrammaticScroll = false;
 
   function injectStyles() {
     if (document.getElementById('mv-grid-styles')) return;
 
-    const topH = document.getElementById('top-bar')?.offsetHeight || 44;
+    const topBar = document.getElementById('top-bar');
+    const topH = topBar ? topBar.offsetHeight : 44;
 
     const style = document.createElement('style');
     style.id = 'mv-grid-styles';
@@ -93,7 +94,7 @@ window.SheetModules.multiView = (() => {
     next.mirrorEl.style.display = 'none';
     next.el.appendChild(grid);
 
-    // 3. Обновляем SheetStore и уведомляем остальные модули (actions.js, lock-mod.js)
+    // 3. Обновляем SheetStore и уведомляем остальные модули
     SheetStore.setCurrentDocId(docId);
     SheetStore.setState({ title: next.title, rows: next.rows });
 
@@ -109,7 +110,9 @@ window.SheetModules.multiView = (() => {
         grid.querySelectorAll('.row-group').forEach((g, i) => {
           g.classList.toggle('active', i === idx);
         });
-        window.SheetModules.rowLock?.syncButtonUI?.();
+        if (window.SheetModules.rowLock && window.SheetModules.rowLock.syncButtonUI) {
+          window.SheetModules.rowLock.syncButtonUI();
+        }
       };
 
       window.SheetModules.renderer.renderGrid(grid, next.rows, next.activeIndex, {
@@ -124,15 +127,19 @@ window.SheetModules.multiView = (() => {
     }
 
     next.el.scrollTop = next.scrollPos || 0;
-    window.SheetModules.collapse?.syncGrid?.();
-    window.SheetModules.rowLock?.syncButtonUI?.();
+    if (window.SheetModules.collapse && window.SheetModules.collapse.syncGrid) {
+      window.SheetModules.collapse.syncGrid();
+    }
+    if (window.SheetModules.rowLock && window.SheetModules.rowLock.syncButtonUI) {
+      window.SheetModules.rowLock.syncButtonUI();
+    }
   }
 
   function createContainerEl(docId) {
     const sec = document.createElement('section');
     sec.className = 'container';
     sec.dataset.docId = docId;
-    sec.innerHTML = `<div class="grid-table mirror-grid"></div>`;
+    sec.innerHTML = '<div class="grid-table mirror-grid"></div>';
     return sec;
   }
 
@@ -170,7 +177,7 @@ window.SheetModules.multiView = (() => {
     const firstContainer = document.createElement('section');
     firstContainer.className = 'container';
     firstContainer.dataset.docId = firstId;
-    firstContainer.innerHTML = `<div class="grid-table mirror-grid" style="display:none;"></div>`;
+    firstContainer.innerHTML = '<div class="grid-table mirror-grid" style="display:none;"></div>';
 
     const mirrorEl = firstContainer.querySelector('.mirror-grid');
     grid.parentNode.insertBefore(main, grid);
@@ -210,16 +217,21 @@ window.SheetModules.multiView = (() => {
       const vv = window.visualViewport;
       const isKb = Boolean(vv && vv.height < window.screen.height * 0.72);
       document.body.classList.toggle('kb-open', isKb);
+      const bottomBar = document.getElementById('bottom-bar');
+      const topBar = document.getElementById('top-bar');
       const bot = (isKb || document.body.dataset.viewMode !== 'edit')
         ? 0
-        : (document.getElementById('bottom-bar')?.offsetHeight || 52);
-      main.style.height = `${Math.max(120, (vv ? vv.height : window.innerHeight) - (document.getElementById('top-bar')?.offsetHeight || 44) - bot)}px`;
+        : (bottomBar ? bottomBar.offsetHeight : 52);
+      const curH = vv ? vv.height : window.innerHeight;
+      const topH = topBar ? topBar.offsetHeight : 44;
+      main.style.height = `${Math.max(120, curH - topH - bot)}px`;
     };
 
-    window.visualViewport?.addEventListener('resize', syncHeight);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncHeight);
+    }
     window.addEventListener('resize', syncHeight);
 
-    // Пересчитываем высоту области таблиц при переключении режима доступа (Чтение/Редакт./Вставка)
     new MutationObserver(syncHeight).observe(document.body, {
       attributes: true,
       attributeFilter: ['data-view-mode']
@@ -238,11 +250,11 @@ window.SheetModules.multiView = (() => {
       main.appendChild(el);
 
       const res = await fetch(`/api/load?doc=${encodeURIComponent(docId)}`, { cache: 'no-store' }).catch(() => null);
-      const data = res?.ok
+      const data = (res && res.ok)
         ? await res.json()
         : JSON.parse(localStorage.getItem('grid_sheet_cache_' + docId) || 'null');
 
-      const rows = Array.isArray(data?.rows) ? data.rows : [];
+      const rows = (data && Array.isArray(data.rows)) ? data.rows : [];
       rows.forEach(r => {
         if (!r.id) r.id = SheetStore.uid();
         if (!r.lockedCols) r.lockedCols = {};
@@ -250,7 +262,7 @@ window.SheetModules.multiView = (() => {
 
       columns.set(docId, {
         id: docId,
-        title: data?.title || title,
+        title: (data && data.title) ? data.title : title,
         rows,
         el,
         mirrorEl,
@@ -289,50 +301,17 @@ window.SheetModules.multiView = (() => {
     renderDocsButtons();
   }
 
-  // Отрисовка кнопок «◫ Рядом» и «✕» (слева от корзины) в окне списка таблиц
+  // Отрисовка кнопок «◫ Рядом» и «✕» в окне списка таблиц
   function renderDocsButtons() {
     const list = document.getElementById('docs-list');
     if (!list) return;
 
-    list.querySelectorAll('.doc-item').forEach(item => {
-      item.querySelectorAll('.mv-tab-btn').forEach(b => b.remove());
-
-      const m = (item.querySelector('.doc-meta')?.textContent || '').match(/^([^\s]+)\.json/);
-      if (!m) return;
-
-      const docId = m[1];
-if (isOpened && columns.size > 1) {
-const closeBtn = document.createElement('button');
-closeBtn.type = 'button';
-closeBtn.className = 'doc-restore-btn mv-tab-btn mv-close-btn';
-closeBtn.title = 'Закрыть вкладку';
-closeBtn.textContent = '✕';
-closeBtn.onclick = e => {
-e.stopPropagation();
-closeColumn(docId);
-};
-if (delBtn) item.insertBefore(closeBtn, delBtn);
-else item.appendChild(closeBtn);
-} else if (!isOpened) {
-const openBtn = document.createElement('button');
-openBtn.type = 'button';
-openBtn.className = 'doc-restore-btn mv-tab-btn';
-openBtn.textContent = '◫ Рядом';
-openBtn.onclick = e => {
-e.stopPropagation();
-document.getElementById('docs-overlay').style.display = 'none';
-document.getElementById('docs-modal').style.display = 'none';
-openColumn(docId, title);
-};
-if (delBtn) item.insertBefore(openBtn, delBtn);
-else item.appendChild(openBtn);
-}
-});
 }
 function hookDocsList() {
 const list = document.getElementById('docs-list');
 if (!list) return;
 new MutationObserver(() => renderDocsButtons()).observe(list, { childList: true });
+renderDocsButtons();
 }
 document.addEventListener('DOMContentLoaded', () => {
 injectStyles();

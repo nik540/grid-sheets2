@@ -6,13 +6,13 @@ window.SheetModules.docs = (() => {
   let overlayEl = null;
   let appRef = null;
   let titleChangedSinceFocus = false;
-  
+
   function formatDate(ms) {
     const d = new Date(ms);
     return d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }) + ' ' +
-      d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+           d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   }
-  
+
   function closeModal() {
     const titleInput = document.getElementById('modal-doc-title');
     if (titleInput && document.activeElement === titleInput) {
@@ -21,28 +21,28 @@ window.SheetModules.docs = (() => {
     if (overlayEl) overlayEl.style.display = 'none';
     if (modalEl) modalEl.style.display = 'none';
   }
-  
+
   function bindTitleEditor() {
     const titleInput = document.getElementById('modal-doc-title');
     if (!titleInput) return;
-    
+
     const state = SheetStore.getState();
     titleInput.value = state.title || 'Новая таблица';
-    
+
     if (titleInput.dataset.bound) return;
     titleInput.dataset.bound = '1';
-    
+
     titleInput.addEventListener('focus', () => {
       titleChangedSinceFocus = false;
     });
-    
+
     titleInput.addEventListener('input', () => {
-      if (!titleChangedSinceFocus && appRef?.recordHistory) {
+      if (!titleChangedSinceFocus && appRef && appRef.recordHistory) {
         appRef.recordHistory();
         titleChangedSinceFocus = true;
       }
       const newTitle = titleInput.value;
-      if (appRef?.setTitle) {
+      if (appRef && appRef.setTitle) {
         appRef.setTitle(newTitle, false);
       } else {
         const clean = newTitle.trim() || 'Новая таблица';
@@ -51,41 +51,41 @@ window.SheetModules.docs = (() => {
         if (topBtn) topBtn.textContent = clean;
         SheetStore.save(clean);
       }
-      
+
       // Живое обновление названия активной таблицы в списке
       const activeNameEl = document.querySelector('#docs-list .doc-item.active-doc .doc-name');
       if (activeNameEl) {
         activeNameEl.textContent = '● ' + (newTitle.trim() || 'Новая таблица');
       }
     });
-    
+
     titleInput.addEventListener('keydown', e => {
       if (e.key === 'Enter') {
         e.preventDefault();
         titleInput.blur();
       }
     });
-    
+
     titleInput.addEventListener('blur', () => {
       const clean = titleInput.value.trim() || 'Новая таблица';
       titleInput.value = clean;
-      if (appRef?.setTitle) {
+      if (appRef && appRef.setTitle) {
         appRef.setTitle(clean, true);
       }
     });
   }
-  
+
   async function openModal(appApi) {
     appRef = appApi;
     overlayEl = document.getElementById('docs-overlay');
     modalEl = document.getElementById('docs-modal');
     if (!modalEl || !overlayEl) return;
-    
+
     overlayEl.onclick = closeModal;
     document.getElementById('btn-docs-close').onclick = closeModal;
-    
+
     bindTitleEditor();
-    
+
     // Кнопка создания новой таблицы
     document.getElementById('btn-doc-create').onclick = async () => {
       const name = prompt('Название новой таблицы:', 'Новая таблица');
@@ -102,27 +102,27 @@ window.SheetModules.docs = (() => {
         closeModal();
       }
     };
-    
+
     overlayEl.style.display = 'block';
     modalEl.style.display = 'flex';
-    
+
     await renderLists();
   }
-  
+
   async function renderLists() {
     const docsListEl = document.getElementById('docs-list');
     const backupsListEl = document.getElementById('backups-list');
     const currentId = SheetStore.getCurrentDocId();
-    
+
     docsListEl.innerHTML = '<div class="doc-empty">Загрузка списка...</div>';
     backupsListEl.innerHTML = '<div class="doc-empty">Загрузка копий...</div>';
-    
+
     // 1. Загрузка списка всех таблиц
     try {
       const res = await fetch('/api/docs', { cache: 'no-store' });
       const data = await res.json();
-      const docs = data.docs || [];
-      
+      const docs = (data && Array.isArray(data.docs)) ? data.docs : [];
+
       docsListEl.innerHTML = '';
       if (!docs.length) {
         docsListEl.innerHTML = '<div class="doc-empty">Нет сохранённых таблиц</div>';
@@ -131,7 +131,7 @@ window.SheetModules.docs = (() => {
           const isCurrent = doc.id === currentId;
           const row = document.createElement('div');
           row.className = 'doc-item' + (isCurrent ? ' active-doc' : '');
-          
+
           const info = document.createElement('div');
           info.className = 'doc-info';
           info.innerHTML = `
@@ -146,7 +146,7 @@ window.SheetModules.docs = (() => {
             closeModal();
           };
           row.appendChild(info);
-          
+
           // Кнопка удаления доступна, если таблиц больше одной
           if (docs.length > 1) {
             const delBtn = document.createElement('button');
@@ -174,20 +174,20 @@ window.SheetModules.docs = (() => {
             };
             row.appendChild(delBtn);
           }
-          
+
           docsListEl.appendChild(row);
         });
       }
     } catch (e) {
       docsListEl.innerHTML = '<div class="doc-empty">Ошибка загрузки списка</div>';
     }
-    
+
     // 2. Загрузка сохраненных копий (бэкапов) для текущей таблицы
     try {
       const bRes = await fetch(`/api/backups?doc=${encodeURIComponent(currentId)}`, { cache: 'no-store' });
       const bData = await bRes.json();
-      const backups = bData.backups || [];
-      
+      const backups = (bData && Array.isArray(bData.backups)) ? bData.backups : [];
+
       backupsListEl.innerHTML = '';
       if (!backups.length) {
         backupsListEl.innerHTML = '<div class="doc-empty">Для этой таблицы пока нет копий</div>';
@@ -202,7 +202,7 @@ window.SheetModules.docs = (() => {
             </div>
             <button type="button" class="doc-restore-btn">Восстановить</button>
           `;
-          
+
           item.querySelector('.doc-restore-btn').onclick = async () => {
             if (!confirm(`Восстановить таблицу из копии от ${formatDate(bkp.time)}?`)) return;
             const rRes = await fetch('/api/backups/restore', {
@@ -215,7 +215,7 @@ window.SheetModules.docs = (() => {
               closeModal();
             }
           };
-          
+
           backupsListEl.appendChild(item);
         });
       }
@@ -223,6 +223,6 @@ window.SheetModules.docs = (() => {
       backupsListEl.innerHTML = '<div class="doc-empty">Ошибка загрузки копий</div>';
     }
   }
-  
+
   return { openModal, closeModal };
 })();
