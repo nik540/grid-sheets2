@@ -121,7 +121,7 @@ window.SheetModules.docs = (() => {
     try {
       const res = await fetch('/api/docs', { cache: 'no-store' });
       const data = await res.json();
-      const docs = (data && Array.isArray(data.docs)) ? data.docs : [];
+      const docs = (data && Array.isArray(data.docs)) ? data.docs : new Array();
 
       docsListEl.innerHTML = '';
       if (!docs.length) {
@@ -186,7 +186,7 @@ window.SheetModules.docs = (() => {
     try {
       const bRes = await fetch(`/api/backups?doc=${encodeURIComponent(currentId)}`, { cache: 'no-store' });
       const bData = await bRes.json();
-      const backups = (bData && Array.isArray(bData.backups)) ? bData.backups : [];
+      const backups = (bData && Array.isArray(bData.backups)) ? bData.backups : new Array();
 
       backupsListEl.innerHTML = '';
       if (!backups.length) {

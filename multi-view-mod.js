@@ -254,7 +254,7 @@ window.SheetModules.multiView = (() => {
         ? await res.json()
         : JSON.parse(localStorage.getItem('grid_sheet_cache_' + docId) || 'null');
 
-      const rows = (data && Array.isArray(data.rows)) ? data.rows : [];
+      const rows = (data && Array.isArray(data.rows)) ? data.rows : new Array();
       rows.forEach(r => {
         if (!r.id) r.id = SheetStore.uid();
         if (!r.lockedCols) r.lockedCols = {};
@@ -306,6 +306,10 @@ window.SheetModules.multiView = (() => {
     const list = document.getElementById('docs-list');
     if (!list) return;
 
+if (delBtn) item.insertBefore(openBtn, delBtn);
+else item.appendChild(openBtn);
+}
+});
 }
 function hookDocsList() {
 const list = document.getElementById('docs-list');
