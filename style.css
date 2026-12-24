@@ -95,6 +95,14 @@ body[data-view-mode="read"] .top-history-btn {
   display: none;
 }
 
+/* Запрет системного выделения текста при тройном тапе и удержании в режиме «Вставка» */
+body[data-view-mode="paste"] .grid-table,
+body[data-view-mode="paste"] .cell,
+body[data-view-mode="paste"] .sub-el {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .mode-badge:not(:empty) {
   display: inline-block;
 }
@@ -527,18 +535,17 @@ body[data-view-mode="read"] .top-history-btn {
   flex: 0 0 auto;
   border-top: 4px solid var(--header-bg);
   border-bottom: 1px solid var(--border-color);
-  background: var(--surface-color);
-  padding: 6px 10px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
+background: var(--surface-color);
+padding: 6px 10px;
+overflow-x: auto;
+overflow-y: hidden;
+-webkit-overflow-scrolling: touch;
 }
-
 #docs-file-bar .option-grid {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: nowrap;
-  gap: 6px;
+display: flex;
+flex-direction: row;
+flex-wrap: nowrap;
+gap: 6px;
 }
 #docs-file-bar .option {
 flex: 0 0 auto;
